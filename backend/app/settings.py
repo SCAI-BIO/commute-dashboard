@@ -21,6 +21,7 @@ class BackendSettings(BaseModel):
     backend_database_url: str = "sqlite:///./db.sqlite3"
     model_artifact_path: str | None = None
     features_config_path: str | None = None
+    prediction_routes_config_path: str | None = None
     genetics_config_path: str | None = None
     llm_provider_url: str = "https://api.blablador.fz-juelich.de/v1"
     llm_provider_model: str = "alias-fast"
@@ -34,6 +35,7 @@ class BackendSettings(BaseModel):
         "backend_database_url",
         "model_artifact_path",
         "features_config_path",
+        "prediction_routes_config_path",
         "genetics_config_path",
         "llm_provider_url",
         "llm_provider_model",
@@ -103,6 +105,7 @@ def _load_backend_settings() -> BackendSettings:
         "backend_database_url": os.getenv("BACKEND_DATABASE_URL"),
         "model_artifact_path": os.getenv("MODEL_ARTIFACT_PATH"),
         "features_config_path": os.getenv("FEATURES_CONFIG_PATH"),
+        "prediction_routes_config_path": os.getenv("PREDICTION_ROUTES_CONFIG_PATH"),
         "genetics_config_path": os.getenv("GENETICS_CONFIG_PATH"),
         "llm_provider_url": os.getenv("LLM_PROVIDER_URL"),
         "llm_provider_model": os.getenv("LLM_PROVIDER_MODEL"),

@@ -1,0 +1,19 @@
+{
+  "legacy_route_id": "treatment-resistance-demo",
+  "routes": [
+    {
+      "id": "treatment-resistance-demo",
+      "label": "Treatment resistance (demo)",
+      "description": "Synthetic treatment-resistance classifier preserving the current demo behavior.",
+      "enabled": true,
+      "discoverable": true,
+      "default": true,
+      "provider": "inprocess_demo",
+      "config": {},
+      "rate_limits": {
+        "predict": "30/minute",
+        "explain": "10/minute; 100/day"
+      }
+    }
+  ]
+}

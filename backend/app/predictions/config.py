@@ -1,0 +1,91 @@
+"""Route configuration validation.
+
+Configuration is plain JSON: it can select a registered provider and pass
+opaque, provider-specific options, but it can never import code or reference
+arbitrary Python paths.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
+
+
+class RouteConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(min_length=1, pattern=r"^[a-z0-9][a-z0-9_-]*$")
+    label: str = Field(min_length=1)
+    description: str = ""
+    enabled: bool = True
+    discoverable: bool = True
+    default: bool = False
+    provider: str = Field(min_length=1)
+    config: dict[str, Any] = Field(default_factory=dict)
+    rate_limits: dict[str, str] | None = None
+
+    @field_validator("id", "label", "provider", mode="before")
+    @classmethod
+    def _strip_required_text(cls, value: Any) -> Any:
+        if not isinstance(value, str):
+            return value
+        return value.strip()
+
+    @field_validator("description", mode="before")
+    @classmethod
+    def _strip_description(cls, value: Any) -> Any:
+        if not isinstance(value, str):
+            return value
+        return value.strip()
+
+
+class PredictionRoutesConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    legacy_route_id: str | None = None
+    routes: list[RouteConfig] = Field(default_factory=list)
+
+    @field_validator("legacy_route_id", mode="before")
+    @classmethod
+    def _strip_legacy_route_id(cls, value: Any) -> Any:
+        if value is None:
+            return None
+        if not isinstance(value, str):
+            return value
+        stripped = value.strip()
+        return stripped or None
+
+    @model_validator(mode="after")
+    def _validate_routes(self) -> "PredictionRoutesConfig":
+        route_ids = [route.id for route in self.routes]
+        if len(route_ids) != len(set(route_ids)):
+            raise ValueError("Route configuration contains duplicate route ids.")
+
+        defaults = [route for route in self.routes if route.default]
+        if len(defaults) > 1:
+            raise ValueError("At most one route may be marked default: true.")
+        if defaults:
+            default_route = defaults[0]
+            if not default_route.enabled or not default_route.discoverable:
+                raise ValueError("The default route must be enabled and discoverable.")
+        return self
+
+
+def load_prediction_routes_config(path: Path) -> PredictionRoutesConfig:
+    try:
+        with path.open("r", encoding="utf-8") as handle:
+            raw_payload = json.load(handle)
+    except OSError as exc:
+        raise RuntimeError(f"Unable to read prediction route configuration {path}: {exc}") from exc
+    except json.JSONDecodeError as exc:
+        raise RuntimeError(f"Invalid JSON in prediction route configuration {path}: {exc}") from exc
+
+    if not isinstance(raw_payload, dict):
+        raise RuntimeError(f"Prediction route configuration must be a JSON object: {path}.")
+    try:
+        return PredictionRoutesConfig.model_validate(raw_payload)
+    except ValidationError as exc:
+        raise RuntimeError(f"Invalid prediction route configuration in {path}: {exc}") from exc
