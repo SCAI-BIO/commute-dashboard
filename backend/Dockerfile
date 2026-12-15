@@ -26,9 +26,9 @@ COPY app ./app
 
 EXPOSE 8000
 
-LABEL org.opencontainers.image.title="Psych-STRATA Dashboard backend" \
-      org.opencontainers.image.description="FastAPI backend for the Psych-STRATA Dashboard (demo, synthetic data only)" \
-      org.opencontainers.image.source="https://github.com/SCAI-BIO/psychstrata-dashboard" \
+LABEL org.opencontainers.image.title="COMMUTE Dashboard backend" \
+      org.opencontainers.image.description="FastAPI backend for the COMMUTE Dashboard" \
+      org.opencontainers.image.source="https://github.com/SCAI-BIO/commute-dashboard" \
       org.opencontainers.image.licenses="GPL-3.0-or-later"
 
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

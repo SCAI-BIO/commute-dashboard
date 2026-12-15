@@ -1,5 +1,5 @@
 {
-  "name": "psychstrata-dashboard-e2e",
+  "name": "commute-dashboard-e2e",
   "private": true,
   "type": "module",
   "description": "System/end-to-end tests against the docker-compose stack",

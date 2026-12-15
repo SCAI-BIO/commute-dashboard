@@ -32,9 +32,9 @@ COPY --from=build /app/dist /usr/share/nginx/html
 
 EXPOSE 80
 
-LABEL org.opencontainers.image.title="Psych-STRATA Dashboard frontend" \
-      org.opencontainers.image.description="React frontend for the Psych-STRATA Dashboard (demo, synthetic data only)" \
-      org.opencontainers.image.source="https://github.com/SCAI-BIO/psychstrata-dashboard" \
+LABEL org.opencontainers.image.title="COMMUTE Dashboard frontend" \
+      org.opencontainers.image.description="React frontend for the COMMUTE Dashboard" \
+      org.opencontainers.image.source="https://github.com/SCAI-BIO/commute-dashboard" \
       org.opencontainers.image.licenses="GPL-3.0-or-later"
 
 CMD ["nginx", "-g", "daemon off;"]

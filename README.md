@@ -3,13 +3,17 @@
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/License-GPL--3.0--or--later-blue.svg)](LICENSE)
 
 COMMUTE Dashboard is a recommender system developed in the COMMUTE project (Comorbidity
-Mechanisms Utilized in Healthcare). It helps general practitioners and other users identify
+Mechanisms Utilized in Healthcare):
+
+https://commute-project.eu/
+
+It helps general practitioners and other users identify
 patients at elevated risk of neurodegenerative diseases (NDDs) after a COVID-19 infection using
 individual characteristics, presents the assessment in an easy-to-understand way, and suggests
 personalized recommendations such as lifestyle changes (for example, weight reduction or more
 physical activity), cognitive-training apps, or referral to a medical specialist.
 
-The dashboard is designed to host a variable selection of risk-prediction models from COMMUTE
+The dashboard is a fork of the PsychStrata CDSS (https://github.com/SCAI-BIO/psychstrata-dashboard/) and is designed to host a variable selection of risk-prediction models from COMMUTE
 work package 3. Different models may predict different outcomes, and not every model needs to be
 enabled in every deployment.
 
@@ -141,6 +145,5 @@ Please keep the notices in [NOTICE](NOTICE) with any redistributed copy or modif
 Third-party components and data sources, including those used by the pharmacogenomics feature,
 are listed with their license texts in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
 
-Citation metadata is maintained in [CITATION.cff](CITATION.cff).
 
 Questions, feedback, and collaboration inquiries are welcome — please open an issue on GitHub.

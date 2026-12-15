@@ -2,7 +2,7 @@ import { Stethoscope, BarChart3, Eye, type LucideIcon } from "lucide-react";
 import type { ResultRoute, Route } from "./types";
 
 /** sessionStorage key under which the Basic-auth Authorization header is cached. */
-export const AUTH_HEADER_STORAGE_KEY = "psychstrata-auth-header";
+export const AUTH_HEADER_STORAGE_KEY = "commute-auth-header";
 
 export const ROUTE_TO_PATH: Record<Route, string> = {
   intake: "/intake",
