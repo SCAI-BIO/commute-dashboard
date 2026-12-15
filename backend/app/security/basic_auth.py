@@ -8,7 +8,7 @@ from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from ..settings import get_backend_settings
 from .rate_limit import get_client_ip
 
-logger = logging.getLogger("psychstrata.api")
+logger = logging.getLogger("commute.api")
 basic_auth = HTTPBasic(auto_error=False)
 DEFAULT_CLINICIAN_ID = "default-clinician"
 

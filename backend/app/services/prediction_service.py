@@ -16,7 +16,7 @@ from ..io.model_loader import get_model, model_source
 EXPLAIN_GLOBAL_DAILY_CAP = int(os.getenv("EXPLAIN_GLOBAL_DAILY_CAP", "5000"))
 _explain_usage = {"day": "", "count": 0}
 
-logger = logging.getLogger("psychstrata.api")
+logger = logging.getLogger("commute.api")
 CONFIDENCE_LEVEL_DEFAULT = 95
 
 

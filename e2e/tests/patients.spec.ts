@@ -14,6 +14,6 @@ test.describe("patients", () => {
     await demoRow.getByRole("button", { name: "View Results" }).click();
 
     await expect(page).toHaveURL(/\/results\/clinician/);
-    await expect(page.getByText("Treatment Resistance Risk")).toBeVisible();
+    await expect(page.getByText("Risk Assessment")).toBeVisible();
   });
 });

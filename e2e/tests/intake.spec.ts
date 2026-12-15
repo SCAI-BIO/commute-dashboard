@@ -34,7 +34,7 @@ test.describe("patient intake", () => {
 
     // Clinician results
     await expect(page).toHaveURL(/\/results\/clinician/);
-    await expect(page.getByText("Treatment Resistance Risk")).toBeVisible();
+    await expect(page.getByText("Risk Assessment")).toBeVisible();
     await expect(page.getByText("Max E2E")).toBeVisible();
   });
 });

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ThemeProvider, useTheme } from "./ThemeContext";
 
-const STORAGE_KEY = "psychstrata-theme";
+const STORAGE_KEY = "commute-theme";
 
 function matchMediaMock(matches: boolean) {
   return vi.fn().mockImplementation((query: string) => ({

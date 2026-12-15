@@ -1,7 +1,7 @@
 [project]
-name = "psychstrata-dashboard-backend"
+name = "commute-dashboard-backend"
 version = "0.1.0"
-description = "FastAPI backend for the PsychStrata dashboard demo."
+description = "FastAPI backend for the COMMUTE dashboard."
 license = "GPL-3.0-or-later"
 requires-python = ">=3.12,<3.13"
 dependencies = [
