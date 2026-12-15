@@ -36,5 +36,5 @@ jobs:
         build-args: |
           APP_VERSION=${{ steps.version.outputs.VERSION }}
         tags: |
-          ghcr.io/scai-bio/psychstrata-dashboard/backend:latest
-          ghcr.io/scai-bio/psychstrata-dashboard/backend:${{ steps.version.outputs.VERSION }}
+          ghcr.io/scai-bio/commute-dashboard/backend:latest
+          ghcr.io/scai-bio/commute-dashboard/backend:${{ steps.version.outputs.VERSION }}
