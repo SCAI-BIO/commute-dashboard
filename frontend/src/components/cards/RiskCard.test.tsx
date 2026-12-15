@@ -6,7 +6,7 @@ import { RiskCard } from "./RiskCard";
 describe("RiskCard", () => {
   it("renders the risk percentage and a high-risk badge", () => {
     render(<RiskCard riskProbability={0.68} isHighRisk />);
-    expect(screen.getByText("Treatment Resistance Risk")).toBeInTheDocument();
+    expect(screen.getByText("Risk Assessment")).toBeInTheDocument();
     expect(screen.getByText("68.0%")).toBeInTheDocument();
     expect(screen.getByText("High Risk")).toBeInTheDocument();
   });

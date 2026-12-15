@@ -34,5 +34,5 @@ jobs:
         file: ./frontend/Dockerfile
         push: true
         tags: |
-          ghcr.io/scai-bio/psychstrata-dashboard/frontend:latest
-          ghcr.io/scai-bio/psychstrata-dashboard/frontend:${{ steps.version.outputs.VERSION }}
+          ghcr.io/scai-bio/commute-dashboard/frontend:latest
+          ghcr.io/scai-bio/commute-dashboard/frontend:${{ steps.version.outputs.VERSION }}

@@ -1,7 +1,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 
-const STORAGE_KEY = "psychstrata-theme";
+const STORAGE_KEY = "commute-theme";
 type Theme = "light" | "dark";
 
 function getInitialTheme(): Theme {

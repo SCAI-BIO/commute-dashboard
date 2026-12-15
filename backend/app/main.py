@@ -30,7 +30,7 @@ logging.basicConfig(
     level=_settings.log_level,
     format="%(asctime)s %(levelname)s %(name)s %(message)s",
 )
-logger = logging.getLogger("psychstrata.api")
+logger = logging.getLogger("commute.api")
 
 
 @asynccontextmanager
@@ -42,7 +42,7 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title="PsychStrata Dashboard API", version=_settings.app_version, lifespan=lifespan)
+app = FastAPI(title="COMMUTE Dashboard API", version=_settings.app_version, lifespan=lifespan)
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 

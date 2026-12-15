@@ -1,4 +1,4 @@
-name: psychstrata-dashboard
+name: commute-dashboard
 
 services:
   backend:

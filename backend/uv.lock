@@ -608,7 +608,7 @@ wheels = [
 ]
 
 [[package]]
-name = "psychstrata-dashboard-backend"
+name = "commute-dashboard-backend"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [

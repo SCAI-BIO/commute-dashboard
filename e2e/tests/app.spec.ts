@@ -5,7 +5,7 @@ test.describe("app shell", () => {
     await page.goto("/");
 
     // The stack is started with Basic Auth enabled, so the app gates on login.
-    await expect(page.getByText("PsychStrata CDSS")).toBeVisible();
+    await expect(page.getByText("COMMUTE Dashboard")).toBeVisible();
     await expect(page.getByRole("heading", { name: "Dashboard login" })).toBeVisible();
 
     const health = await request.get("/api/health");

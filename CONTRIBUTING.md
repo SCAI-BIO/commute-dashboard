@@ -1,7 +1,7 @@
 Contributing
 ============
 
-Thanks for your interest in the Psych-STRATA Dashboard. Contributions are
+Thanks for your interest in the COMMUTE Dashboard. Contributions are
 welcome — please open an issue or a pull request on GitHub.
 
 ## Development setup

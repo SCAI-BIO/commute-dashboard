@@ -1,6 +1,6 @@
-# Treatment Resistance Classifier Frontend
+# COMMUTE Dashboard Frontend
 
-React frontend for the Treatment Resistance Classifier demo.
+React frontend for the COMMUTE Dashboard demo.
 
 **Disclaimer:** This demo uses synthetic data for illustration purposes only. It is not a medical device and must not be used for clinical decisions.
 
@@ -35,8 +35,8 @@ Docker:
 ```bash
 docker build \
   --build-arg VITE_API_BASE_URL=http://localhost:8000 \
-  -t psychstrata-dashboard-frontend .
-docker run -p 3000:80 psychstrata-dashboard-frontend
+  -t commute-dashboard-frontend .
+docker run -p 3000:80 commute-dashboard-frontend
 ```
 
 Access at `http://localhost:3000`.

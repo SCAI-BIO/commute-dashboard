@@ -20,12 +20,12 @@ interface RiskCardProps {
   confidence?: ConfidenceControl;
 }
 
-/** "Treatment Resistance Risk" headline card with gauge and optional CI slider. */
+/** "Risk Assessment" headline card with gauge and optional CI slider. */
 export function RiskCard({ riskProbability, isHighRisk, confidence }: RiskCardProps) {
   return (
     <Card
       icon={UserRound}
-      title="Treatment Resistance Risk"
+      title="Risk Assessment"
       action={<RiskBadge isHighRisk={isHighRisk} />}
       className="flex flex-col"
     >
