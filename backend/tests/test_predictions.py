@@ -1164,7 +1164,9 @@ def test_global_registry_is_used_by_endpoints(
 
 CORE_MODULE_PATHS = [
     BACKEND_ROOT / "app" / "predictions" / "base.py",
+    BACKEND_ROOT / "app" / "predictions" / "components.py",
     BACKEND_ROOT / "app" / "predictions" / "features.py",
+    BACKEND_ROOT / "app" / "predictions" / "interfaces.py",
     BACKEND_ROOT / "app" / "predictions" / "config.py",
     BACKEND_ROOT / "app" / "predictions" / "providers.py",
     BACKEND_ROOT / "app" / "predictions" / "registry.py",

@@ -29,6 +29,7 @@ from .base import (
     RouteNotFoundError,
     RouteOutputError,
 )
+from .components import ComponentLoadError
 from .config import PredictionRoutesConfig, RouteConfig, load_prediction_routes_config
 from .features import validate_feature_values
 from .providers import ProviderRegistry, get_default_provider_registry
@@ -54,17 +55,24 @@ class PredictionRouteRegistry:
         self.providers = providers
         self._routes: dict[str, BuiltRoute] = {}
         self._order: list[str] = []
+        self._unavailable: dict[str, ComponentLoadError] = {}
         self._build()
 
     def _build(self) -> None:
         for route_config in self.config.routes:
-            if route_config.id in self._routes:
+            if route_config.id in self._routes or route_config.id in self._unavailable:
                 raise PredictionConfigurationError(
                     f"Duplicate route id '{route_config.id}' in prediction route configuration."
                 )
             provider = self.providers.get(route_config.provider)
+
             try:
                 provider.validate_config(dict(route_config.config))
+            except ComponentLoadError as exc:
+                # Component failures are isolated to this route. Everything
+                # else keeps #4's fail-fast startup behavior.
+                self._unavailable[route_config.id] = exc
+                continue
             except Exception as exc:
                 raise InvalidProviderConfigError(
                     f"Provider '{route_config.provider}' rejected config for route "
@@ -73,21 +81,26 @@ class PredictionRouteRegistry:
 
             try:
                 route = provider.build(route_config)
+                descriptor = getattr(route, "descriptor", None)
+                if not isinstance(descriptor, RouteDescriptor):
+                    raise RouteContractError(
+                        f"Route '{route_config.id}' must expose a RouteDescriptor as .descriptor."
+                    )
+                if descriptor.id != route_config.id:
+                    raise RouteContractError(
+                        f"Route '{route_config.id}' returned descriptor id '{descriptor.id}'."
+                    )
+            except ComponentLoadError as exc:
+                self._unavailable[route_config.id] = exc
+                continue
+            except RouteContractError:
+                raise
             except Exception as exc:
                 raise RouteContractError(
                     f"Provider '{route_config.provider}' failed to build route "
                     f"'{route_config.id}': {exc}"
                 ) from exc
 
-            descriptor = getattr(route, "descriptor", None)
-            if not isinstance(descriptor, RouteDescriptor):
-                raise RouteContractError(
-                    f"Route '{route_config.id}' must expose a RouteDescriptor as .descriptor."
-                )
-            if descriptor.id != route_config.id:
-                raise RouteContractError(
-                    f"Route '{route_config.id}' returned descriptor id '{descriptor.id}'."
-                )
             self._routes[route_config.id] = BuiltRoute(
                 config=route_config,
                 route=route,
@@ -96,10 +109,20 @@ class PredictionRouteRegistry:
             self._order.append(route_config.id)
 
     def get(self, route_id: str) -> BuiltRoute:
+        if route_id in self._unavailable:
+            raise RouteNotFoundError(
+                f"Prediction route '{route_id}' is unavailable because a required "
+                "component failed to load."
+            )
         try:
             return self._routes[route_id]
         except KeyError as exc:
             raise RouteNotFoundError(f"Unknown prediction route '{route_id}'.") from exc
+
+    def unavailable_routes(self) -> dict[str, str]:
+        """Return route ids isolated by component-loading failures and why."""
+
+        return {route_id: str(error) for route_id, error in self._unavailable.items()}
 
     def _enabled_route(self, route_id: str) -> BuiltRoute:
         built = self.get(route_id)
@@ -109,10 +132,13 @@ class PredictionRouteRegistry:
 
     @property
     def default_route_id(self) -> str | None:
-        configured = [route for route in self.config.routes if route.default]
+        available = [
+            route for route in self.config.routes if route.id not in self._unavailable
+        ]
+        configured = [route for route in available if route.default]
         if configured:
             return configured[0].id
-        for route in self.config.routes:
+        for route in available:
             if route.enabled and route.discoverable:
                 return route.id
         return None
@@ -147,7 +173,11 @@ class PredictionRouteRegistry:
         default_route_id = self.default_route_id
         routes: list[dict[str, Any]] = []
         for order, route_config in enumerate(self.config.routes):
-            built = self._routes[route_config.id]
+            built = self._routes.get(route_config.id)
+            if built is None:
+                # A route isolated by a component-loading failure is omitted
+                # from discovery entirely.
+                continue
             if not route_config.enabled or not route_config.discoverable:
                 continue
             endpoints = {
