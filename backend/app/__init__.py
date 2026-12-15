@@ -1,1 +1,1 @@
-"""FastAPI application package for the PsychStrata dashboard backend."""
+"""FastAPI application package for the COMMUTE Dashboard backend."""

@@ -1,9 +1,6 @@
 import { Stethoscope, BarChart3, Eye, type LucideIcon } from "lucide-react";
 import type { ResultRoute, Route } from "./types";
 
-export const PSYCH_STRATA_LOGO_URL =
-  "https://psych-strata.eu/wp-content/uploads/2023/05/logo_footer_blue.png";
-
 /** sessionStorage key under which the Basic-auth Authorization header is cached. */
 export const AUTH_HEADER_STORAGE_KEY = "psychstrata-auth-header";
 

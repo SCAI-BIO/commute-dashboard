@@ -1,5 +1,4 @@
 import { LogOut, Moon, Plus, Sun, Users } from "lucide-react";
-import { PSYCH_STRATA_LOGO_URL } from "../constants";
 import { useTheme } from "../context/ThemeContext";
 import type { Route } from "../types";
 import { VersionBadge } from "./VersionBadge";
@@ -15,13 +14,12 @@ const actionClass =
 const outlineClass =
   "border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800";
 
-/** Global header shown on every page: logo + version on the left, shared actions on the right. */
+/** Global header shown on every page: product name + version on the left, shared actions on the right. */
 export function TopBar({ onNavigate, onLogout }: TopBarProps) {
   return (
     <header className="flex-none flex items-center justify-between px-8 py-3 border-b border-slate-200/60 dark:border-slate-700/60 bg-white dark:bg-slate-900">
       <div className="flex items-center gap-3">
-        <img src={PSYCH_STRATA_LOGO_URL} alt="" className="h-7 w-7 object-contain" />
-        <span className="text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100">PsychStrata CDSS</span>
+        <span className="text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100">COMMUTE Dashboard</span>
         <VersionBadge />
       </div>
 

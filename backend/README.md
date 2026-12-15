@@ -1,6 +1,7 @@
-# Treatment Resistance Classifier Backend
+# COMMUTE Dashboard Backend
 
-FastAPI backend for the Treatment Resistance Classifier demo.
+FastAPI backend for the COMMUTE Dashboard demo. The bundled prediction endpoint
+is an interim demonstration model pending the COMMUTE risk models.
 
 **Disclaimer:** This demo uses synthetic data for illustration purposes only. It is not a medical device and must not be used for clinical decisions.
 
@@ -47,16 +48,17 @@ If omitted, the backend uses a local SQLite database at `./db.sqlite3`.
 Docker:
 
 ```bash
-docker build -t psychstrata-dashboard-backend .
+docker build -t commute-dashboard-backend .
 docker run \
   -e BACKEND_BASIC_AUTH_USERNAME=dashboard-user \
   -e BACKEND_BASIC_AUTH_PASSWORD=change-me \
-  -p 8000:8000 psychstrata-dashboard-backend
+  -p 8000:8000 commute-dashboard-backend
 ```
 
 ## REST API
 
-The backend exposes a small JSON API.
+The backend exposes a small JSON API. The prediction endpoints currently run an
+interim demonstration model for treatment-resistance risk.
 
 Public endpoints:
 
