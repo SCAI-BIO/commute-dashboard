@@ -11,12 +11,14 @@ from slowapi.errors import RateLimitExceeded
 from .io.genetics_loader import genetics_source
 from .persistence.database import init_db
 from .persistence.demo_data import seed_demo_data
+from .predictions.registry import get_prediction_route_registry
 from .routes.patients import router as patients_router
 from .routes.auth import router as auth_router
 from .routes.features import router as features_router
 from .routes.health import router as health_router
 from .routes.pgx import router as pgx_router
 from .routes.predict import router as predict_router
+from .routes.predictions import router as predictions_router
 from .routes.tsne import router as tsne_router
 from .routes.version import router as version_router
 from .security.rate_limit import get_client_ip, limiter
@@ -39,6 +41,9 @@ async def lifespan(app: FastAPI):
     pgx_service.build_options()
     logger.info("Loaded genetics definitions from %s.", genetics_source())
     seed_demo_data()
+    # Fail startup early on invalid providers, provider configs, duplicate
+    # routes, or invalid descriptors.
+    get_prediction_route_registry()
     yield
 
 
@@ -108,6 +113,7 @@ app.include_router(auth_router)
 app.include_router(features_router)
 app.include_router(patients_router)
 app.include_router(predict_router)
+app.include_router(predictions_router)
 app.include_router(pgx_router)
 app.include_router(tsne_router)
 app.include_router(version_router)

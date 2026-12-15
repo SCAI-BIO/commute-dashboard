@@ -82,6 +82,9 @@ Protected endpoints (require Basic Auth when configured):
 - `POST /api/predict`
 - `POST /api/explain`
 - `GET /api/tsne`
+- `GET /api/prediction-routes`
+- `POST /api/prediction-routes/{route_id}/predict`
+- `POST /api/prediction-routes/{route_id}/explain`
 
 Example request:
 
@@ -109,6 +112,7 @@ backend_basic_auth_username = "dashboard-user"
 backend_basic_auth_password = "change-me"
 model_artifact_path = "/models/model.pkl"
 features_config_path = "/configs/features.json"
+prediction_routes_config_path = "/configs/prediction_routes.json"
 backend_database_url = "sqlite:///./db.sqlite3"
 ```
 
@@ -160,7 +164,9 @@ also has the most generous chat rate limit (60 requests/minute for external
 keys). All output stayed grounded in the supplied PMIDs.
 
 If `MODEL_ARTIFACT_PATH` is not set, the backend uses the existing synthetic model.
-You can also set it in `BACKEND_CONFIG_FILE`.
+You can also set it in `BACKEND_CONFIG_FILE`. This setting is consumed by the
+existing model loader wrapped by the demo provider; the provider registry core
+does not depend on it.
 
 The deployed release version is configured with `APP_VERSION`. Release Docker
 builds set it from the GitHub release tag; local runs use `development` when it
@@ -181,6 +187,229 @@ If `FEATURES_CONFIG_PATH` is not set, the backend uses the built-in feature defi
 You can also set it in `BACKEND_CONFIG_FILE`.
 
 The configuration contains `clinical`, `medications`, `adherence`, and an explicit `model_feature_order`. Each feature uses `dtype` to distinguish numeric and categorical values. The merged feature API remains available to the frontend, while `feature_groups` exposes the domain grouping. The default `sex_at_birth` feature supports Male, Female, and Other; synthetic data uses a 49%/49%/2% distribution.
+
+## Prediction Routes and Providers
+
+Prediction routes are supplied by code-level **providers**. Config selects a
+registered provider id and passes an opaque, provider-specific JSON object that
+the provider validates. Config can never import modules, reference arbitrary
+Python paths, or execute code. The core knows nothing about pickle, SHAP,
+scikit-learn, IsolationForest, or how many models a route uses internally.
+
+- `PREDICTION_ROUTES_CONFIG_PATH` (optional path to a prediction route JSON file)
+
+If unset, the built-in demo route config at
+`app/defaults/prediction_routes.json` is used. Invalid configs, unknown
+providers, provider-rejected configs, duplicate route ids, and invalid
+descriptors fail application startup with an actionable error.
+
+### Route configuration
+
+```json
+{
+  "legacy_route_id": "treatment-resistance-demo",
+  "routes": [
+    {
+      "id": "treatment-resistance-demo",
+      "label": "Treatment resistance (demo)",
+      "description": "Synthetic treatment-resistance classifier.",
+      "enabled": true,
+      "discoverable": true,
+      "default": true,
+      "provider": "inprocess_demo",
+      "config": {},
+      "rate_limits": { "predict": "30/minute", "explain": "10/minute; 100/day" }
+    }
+  ]
+}
+```
+
+Rules:
+
+- At most one route may set `default: true`; it must be enabled and discoverable.
+  If no route is marked, the first enabled, discoverable route is the default.
+- `discoverable: false` keeps a route buildable and predictable but hides it from
+  discovery (used for legacy adapters).
+- Each route has its own features, output descriptors, provider config, and
+  rate-limit metadata. `slowapi` limits are static at decoration time; the
+  current defaults are applied to the generic endpoints, while `rate_limits` is
+  validated and exposed as discovery metadata.
+- `legacy_route_id` selects the route adapted by the legacy `/api/features`,
+  `/api/predict`, `/api/explain`, and `/api/tsne` endpoints. If that route is
+  absent or disabled, those endpoints return 404. No route id is hard-coded in
+  HTTP handlers.
+
+### Provider API
+
+A provider is registered by id in code and builds a route from its config:
+
+```python
+class RouteProvider(Protocol):
+    provider_id: str
+
+    def validate_config(self, config: dict) -> None: ...
+
+    def build(self, route_config: RouteConfig) -> PredictionRoute: ...
+```
+
+A built route exposes a `RouteDescriptor` (feature schemas, output descriptors,
+disclaimer, optional model metadata) and:
+
+```python
+route.descriptor
+route.predict(values) -> list[OutputBlock]
+route.explain(values) -> list[OutputBlock]   # optional
+route.model_metadata() -> dict               # optional
+```
+
+The demo provider `InProcessDemoProvider` (`provider_id = "inprocess_demo"`)
+wraps the existing synthetic model/service to preserve current behavior. It
+contains no pickle loading itself; reusable component loaders are future work.
+Legacy shapes are produced by optional `legacy_features`, `legacy_predict`,
+`legacy_explain`, and `legacy_tsne` adapter methods.
+
+To add a provider:
+
+1. Implement `validate_config` and `build` in a class with a unique
+   `provider_id`.
+2. Register it in `app/predictions/providers.py` (or in the default provider
+   registry) before the route registry is built.
+3. Add a route entry that selects the provider id and passes its config.
+4. Add tests for config validation, descriptors, and required/optional outputs.
+
+Providers may cache loaded models/artifacts, but predictions are stateless with
+respect to feature values: every request recomputes from the submitted values,
+echoes them in `features`, and keeps no per-route form state or prediction
+cache.
+
+### Response envelope
+
+Every prediction/explain call returns one versioned envelope:
+
+```json
+{
+  "schema_version": "1",
+  "route_id": "treatment-resistance-demo",
+  "features": { "age": 40, "phq9": 18 },
+  "outputs": [
+    {
+      "type": "classification",
+      "id": "prediction",
+      "label": "Prediction",
+      "value": { "label": "Responsive", "score": 0.23 },
+      "metadata": {}
+    }
+  ],
+  "model": {},
+  "disclaimer": "…",
+  "warnings": []
+}
+```
+
+Each output block is `{ type, id, label, value, metadata }`. Unknown output
+types, undeclared output ids, duplicate ids, and missing required outputs are
+rejected with a clear server error instead of returning a malformed envelope.
+
+### Closed output-type registry (v1)
+
+New types require a central schema/version change; providers cannot invent
+ad-hoc types. Required core fields are validated, unknown `value`/`metadata`
+fields are preserved, and optional fields may be omitted. The exact field set
+inside each type is **provisional**: later route issues may add, rename, or
+remove fields. Additive changes preserve unknown fields; breaking changes bump
+`schema_version` and are coordinated with the frontend.
+
+| Type | v1 `value` convention |
+| --- | --- |
+| `classification` | Object with `label`, `score`; optional `classes`/details. |
+| `regression` | Object with `value`; optional `unit`, `interval`. |
+| `score` | Object with at least one finite named scalar; optional `range`. |
+| `shap` | Array of per-feature contribution entries. |
+| `text_explanation` | Markdown string. |
+| `embedding` | Object with `points` or `coordinates`. |
+| `anomaly` | Boolean. |
+| `table` | `{ "columns": [...], "rows": [...] }`. |
+| `cif_curve` | `{ time, values, lower?, upper?, unit? }`. |
+| `counterfactual_cif_curve` | Same shape as `cif_curve`. |
+| `ite` | `{ estimate, time?, difference?, lower?, upper?, unit? }`. |
+| `json` | Arbitrary JSON-serializable fallback. |
+
+CIF/ITE validation:
+
+- `time` and `values` are required for CIF curves; optional `lower`/`upper`
+  arrays must have the same length.
+- `ite.estimate` is required. `time` and `difference` are optional but must be
+  supplied together with equal length (time-varying difference curve).
+- Optional ITE confidence intervals may be scalars or arrays; arrays must match
+  the time/difference length when present.
+- All numeric values must be finite.
+
+A route declares any subset of these as required or optional. Required outputs
+must appear on every successful prediction; optional outputs may be omitted.
+A route may use separate internal models for factual and counterfactual curves,
+and a binary-outcome route may return a scalar `ite` without CIF curves.
+
+### Feature schemas and presentation hints
+
+Providers supply route-specific feature schemas using the standard shape:
+
+```json
+{
+  "id": "age",
+  "label": "Age",
+  "dtype": "numeric",
+  "default": 50,
+  "category": "demographics",
+  "min": 18,
+  "max": 90,
+  "step": 1,
+  "widget": "slider",
+  "unit": "years",
+  "help": "Age in years"
+}
+```
+
+`widget` (`slider`, `number`, or `select`), `unit`, and `help` are optional
+presentation hints. The core validates ids and consistency, maps legacy numeric
+features to `slider` and categorical features to `select`, and passes hints
+through discovery unchanged; the frontend decides how to render them. There is
+no global feature catalog or `model_feature_order` in the core.
+
+### Discovery contract
+
+`GET /api/prediction-routes` returns every enabled, discoverable route:
+
+```json
+{
+  "schema_version": "1",
+  "default_route_id": "treatment-resistance-demo",
+  "routes": [
+    {
+      "id": "treatment-resistance-demo",
+      "label": "Treatment resistance (demo)",
+      "description": "…",
+      "provider": "inprocess_demo",
+      "order": 0,
+      "default": true,
+      "schema_version": "1",
+      "features": [ … ],
+      "outputs": [
+        { "type": "classification", "id": "prediction", "label": "Prediction", "required": true },
+        { "type": "json", "id": "tsne", "label": "t-SNE position", "required": false }
+      ],
+      "endpoints": {
+        "predict": "/api/prediction-routes/treatment-resistance-demo/predict",
+        "explain": "/api/prediction-routes/treatment-resistance-demo/explain"
+      },
+      "rate_limits": { "predict": "30/minute" },
+      "supports_explain": true
+    }
+  ]
+}
+```
+
+`POST /api/prediction-routes/{route_id}/predict` and `.../explain` accept either
+`{"features": { ... }}` or a bare feature object and return the envelope above.
 
 ## Genetics Configuration
 
