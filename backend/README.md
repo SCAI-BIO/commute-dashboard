@@ -266,9 +266,10 @@ route.model_metadata() -> dict               # optional
 
 The demo provider `InProcessDemoProvider` (`provider_id = "inprocess_demo"`)
 wraps the existing synthetic model/service to preserve current behavior. It
-contains no pickle loading itself; reusable component loaders are future work.
-Legacy shapes are produced by optional `legacy_features`, `legacy_predict`,
-`legacy_explain`, and `legacy_tsne` adapter methods.
+keeps using the legacy model loader; providers can opt into the reusable
+component loaders below. Legacy shapes are produced by optional
+`legacy_features`, `legacy_predict`, `legacy_explain`, and `legacy_tsne`
+adapter methods.
 
 To add a provider:
 
@@ -283,6 +284,92 @@ Providers may cache loaded models/artifacts, but predictions are stateless with
 respect to feature values: every request recomputes from the submitted values,
 echoes them in `features`, and keeps no per-route form state or prediction
 cache.
+
+### Component loading
+
+Routes that need artifacts use `app.predictions.loaders` and
+`app.predictions.components`. Loading is a registry of code-level loaders, not
+a pickle-only API: the route core knows nothing about model formats, and a
+provider can add an in-process factory, a remote client, an ONNX/joblib
+adapter, or a database-backed loader without changing the core.
+
+A loader implements:
+
+```python
+class ComponentLoader(Protocol):
+    loader_id: str
+
+    def validate(self, config: dict) -> None: ...  # cheap config checks only
+    def load(self, config: dict) -> Any: ...       # may be expensive
+```
+
+Register loaders in code and select them by id. Route config can only name a
+registered loader; it can never import a module or run arbitrary code:
+
+```python
+from app.predictions.loaders import register_loader
+
+register_loader("factory", InProcessFactoryLoader())
+```
+
+The built-in `pickle` loader is registered by default. Providers describe the
+components a route needs with provider-owned descriptors. `required` defaults
+to `true`:
+
+```json
+{
+  "id": "primary-model",
+  "role": "model",
+  "loader": "pickle",
+  "required": true,
+  "config": { "path": "/models/model.pkl", "interface": "PredictionModel" }
+}
+```
+
+The provider parses its own descriptors and calls a `ComponentRegistry`; the
+route core never sees them:
+
+```python
+from app.predictions.components import ComponentRegistry
+
+components = ComponentRegistry(
+    route_config.config["components"],
+    route_id=route_config.id,
+)
+model = components.require("primary-model")   # raises ComponentLoadError
+explainer = components.get("explainer")       # None when an optional component failed
+```
+
+Semantics:
+
+- Duplicate component ids, unknown loader ids, and invalid loader configs make
+  the route's build raise `ComponentLoadError`.
+- A failing **required** component raises `ComponentLoadError`. The route
+  registry marks only that route unavailable: it is omitted from discovery and
+  its predict/explain endpoints return 404, while other routes continue to
+  build and serve.
+- A failing **optional** component (`"required": false`) is recorded as
+  unavailable. `ComponentRegistry.get` returns `None` so the provider omits the
+  corresponding optional output, but the route remains available. Required
+  output descriptors are still enforced.
+- Non-component provider/configuration errors keep the existing fail-fast
+  startup behavior.
+- Loads are lazy and cached per component, thread-safe under concurrent first
+  use, and resettable for tests (`ComponentRegistry.reset()`,
+  `_reset_loader_registry_for_tests()`). Errors include the route id, component
+  id, loader id, and the loader's `path`/config key.
+
+Optional duck-typed interfaces live in `app.predictions.interfaces`:
+`PredictionModel` (`predict_proba`), `ShapExplainer` (`get_shap_values`), and
+`AnomalyDetector` (`predict`). They are structural and opt-in; a loader checks
+one only when the descriptor config names it (`"interface": "PredictionModel"`).
+The loader core does not import SHAP, scikit-learn, or IsolationForest.
+
+The `pickle` loader config accepts `path` and optional `interface`. Results are
+cached by resolved path plus file mtime/size. **Pickle artifacts execute
+arbitrary code when opened.** Treat paths as trusted operator configuration
+only; never accept an artifact path from an API request or other untrusted
+input.
 
 ### Response envelope
 
