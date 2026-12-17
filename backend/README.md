@@ -140,6 +140,8 @@ This development-stage schema does not include migrations. If a local `db.sqlite
 ## Model Configuration
 
 - `MODEL_ARTIFACT_PATH` (optional path to a pickled model artifact on disk)
+- `BACKEND_MODELS_DIR` (optional directory with model components; defaults to the
+  package-adjacent `backend/models` in a source checkout and `/app/models` in the image)
 - `LLM_PROVIDER_URL` (optional LLM endpoint URL; defaults to Blablador at `https://api.blablador.fz-juelich.de/v1`)
 - `LLM_PROVIDER_MODEL` (optional model name; defaults to `alias-fast`)
 - `LLM_PROVIDER_KEY` (optional provider API key; required for hosted providers such as Blablador)
@@ -180,6 +182,48 @@ Chat Completions client; its display name and request timeout are set per host
 in `client_factory.py` (Blablador 90 s, FHGenie 60 s). OpenAI URLs use the
 OpenAI Responses API client; localhost URLs use the Ollama client and default
 to `/api/chat`. The secret is optional for local Ollama use.
+
+## Model Components
+
+Model components are operator-supplied artifacts that are baked into the backend image.
+They are never committed to GitHub. The directory layout, artifact policy, and licensing
+expectations are documented in [`models/README.md`](models/README.md).
+
+To add a component, create `backend/models/<model-id>/` and place its artifacts there,
+for example `backend/models/my-model/model.pkl`. Only `backend/models/README.md` is
+tracked; everything else under `backend/models/` is gitignored. Providers resolve
+artifact paths from the `models_dir` setting (`BACKEND_MODELS_DIR`), which is
+`backend/models` in a source checkout and **`/app/models`** in the image.
+
+`docker build` copies everything present in `backend/models/` to `/app/models`, so the
+files must exist locally before the build. Compose development mounts `./backend:/app`,
+which exposes the same directory at `/app/models` without rebuilding. CI and release
+builds see only `backend/models/README.md`: no job downloads, mounts, or requires model
+artifacts, so CI and release images are model-free.
+
+Build and share a model-bearing image:
+
+```bash
+mkdir -p backend/models/my-model
+cp /path/to/trusted/model.pkl backend/models/my-model/
+docker build -t commute-dashboard-backend:my-model ./backend
+docker run --rm commute-dashboard-backend:my-model \
+  python -c "from pathlib import Path; print(sorted(p.name for p in Path('/app/models').iterdir()))"
+
+# Share as an archive ...
+docker save commute-dashboard-backend:my-model -o backend-my-model.tar
+docker load -i backend-my-model.tar
+
+# ... or through a registry both parties can access
+docker tag commute-dashboard-backend:my-model <registry>/commute-dashboard-backend:my-model
+docker push <registry>/commute-dashboard-backend:my-model
+```
+
+The image grows by the size of `backend/models/`, and every tag carries its own copy.
+Check the license and redistribution rights of every artifact before sharing the image.
+Pickle artifacts execute arbitrary code when loaded: treat them as trusted operator
+input, and never let API request data select artifact paths. The frontend image is
+unchanged and never contains model artifacts.
 
 ## Feature Configuration
 

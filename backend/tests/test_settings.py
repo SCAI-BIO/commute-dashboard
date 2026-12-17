@@ -15,6 +15,7 @@ def _reset_settings(monkeypatch: pytest.MonkeyPatch) -> None:
         "BACKEND_BASIC_AUTH_USERNAME",
         "BACKEND_BASIC_AUTH_PASSWORD",
         "BACKEND_DATABASE_URL",
+        "BACKEND_MODELS_DIR",
         "MODEL_ARTIFACT_PATH",
         "FEATURES_CONFIG_PATH",
         "GENETICS_CONFIG_PATH",
@@ -76,6 +77,23 @@ def test_settings_use_environment_only(monkeypatch: pytest.MonkeyPatch) -> None:
     assert backend_settings.llm_provider_url == "http://localhost:11434"
     assert backend_settings.llm_provider_model == "llama3"
     assert backend_settings.llm_provider_key == "local-secret"
+
+
+def test_settings_models_dir_defaults_to_package_models_directory() -> None:
+    backend_settings = settings.get_backend_settings()
+
+    package_dir = Path(settings.__file__).resolve().parent
+    assert Path(backend_settings.models_dir) == package_dir.parent / "models"
+    assert backend_settings.models_dir == str(package_dir.parent / "models")
+
+
+def test_settings_models_dir_env_override(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    models_dir = tmp_path / "custom-models"
+    monkeypatch.setenv("BACKEND_MODELS_DIR", f"  {models_dir}  ")
+
+    backend_settings = settings.get_backend_settings()
+
+    assert backend_settings.models_dir == str(models_dir)
 
 
 def test_settings_load_values_from_toml_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

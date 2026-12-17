@@ -24,6 +24,11 @@ RUN uv sync --frozen --no-dev \
 
 COPY app ./app
 
+# Operator-supplied model components. Kept in a separate layer after the app so
+# application changes do not invalidate it. Only local files are copied; committed
+# model artifacts are excluded by policy, so CI/release images get the README only.
+COPY models ./models
+
 EXPOSE 8000
 
 LABEL org.opencontainers.image.title="COMMUTE Dashboard backend" \

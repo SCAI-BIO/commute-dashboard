@@ -4,3 +4,19 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 uv.lock.tmp
+
+# Model components stay in the build context: everything present in models/ at build
+# time is baked into /app/models. Drop only caches, OS junk, and VCS metadata so real
+# artifacts (*.pkl, *.joblib, *.onnx, *.json, ...) are never excluded.
+models/**/__pycache__/
+models/**/*.pyc
+models/**/.DS_Store
+models/**/.git/
+models/**/.svn/
+models/**/.hg/
+
+# Never copy secrets or key material into the image.
+.env
+.env.*
+*.pem
+*.key
