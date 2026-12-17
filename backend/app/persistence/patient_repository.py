@@ -53,6 +53,21 @@ class PatientRepository:
         self._session.commit()
         return patient
 
+    def update_patient_profile(
+        self,
+        patient: Patient,
+        *,
+        patient_updates: dict[str, Any],
+        clinical_updates: dict[str, Any],
+    ) -> Patient:
+        for key, value in patient_updates.items():
+            setattr(patient, key, value)
+        for key, value in clinical_updates.items():
+            setattr(patient.clinical_data, key, value)
+        patient.updated_at = utc_now()
+        self._session.commit()
+        return patient
+
     def update_patient_genetics(self, patient: Patient, genetics: dict[str, Any]) -> Patient:
         patient.clinical_data.genetics = genetics
         patient.updated_at = utc_now()

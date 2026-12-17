@@ -13,6 +13,14 @@ class InvalidPatientDataError(ValueError):
     """Raised when patient or treatment plan data is invalid."""
 
 
+class InvalidPatientFeatureUpdateError(ValueError):
+    """Raised when a patient feature/demographic update is invalid.
+
+    The patient update endpoint maps this to HTTP 400; patient create keeps
+    its existing 422 validation behavior.
+    """
+
+
 class MissingModelFeaturesError(ValueError):
     """Raised when persisted data lacks required model features."""
 

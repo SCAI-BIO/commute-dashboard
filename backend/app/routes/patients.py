@@ -1,13 +1,16 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy.orm import Session
 
 from ..persistence.database import get_session
+from ..predictions.base import RouteNotFoundError
+from ..predictions.registry import get_prediction_route_registry
 from ..schemas.patient_schema import (
     PatientCreate,
     PatientGeneticsUpdate,
     PatientRead,
+    PatientRouteInputsRead,
     PatientUpdate,
     TreatmentPlanCreate,
     TreatmentPlanRead,
@@ -62,6 +65,30 @@ def update_patient(
     service: Annotated[PatientService, Depends(get_patient_service)],
 ) -> PatientRead:
     return service.update_patient(clinician_id, patient_id, payload)
+
+
+@router.get(
+    "/api/patients/{patient_id}/routes/{route_id}/inputs",
+    response_model=PatientRouteInputsRead,
+)
+def get_patient_route_inputs(
+    patient_id: str,
+    route_id: str,
+    clinician_id: Annotated[str, Depends(get_current_clinician_id)],
+    service: Annotated[PatientService, Depends(get_patient_service)],
+) -> PatientRouteInputsRead:
+    patient = service.get_patient(clinician_id, patient_id)
+    try:
+        resolution = get_prediction_route_registry().resolve_patient_inputs(route_id, patient)
+    except RouteNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return PatientRouteInputsRead(
+        route_id=resolution.route_id,
+        patient_id=resolution.patient_id,
+        values=resolution.values,
+        missing=[missing.model_dump() for missing in resolution.missing],
+        sources=resolution.sources,
+    )
 
 
 @router.patch("/api/patients/{patient_id}/genetics", response_model=PatientRead)

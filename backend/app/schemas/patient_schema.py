@@ -33,6 +33,10 @@ class PatientUpdate(BaseModel):
 
     first_name: str | None = Field(default=None, min_length=1)
     last_name: str | None = Field(default=None, min_length=1)
+    date_of_birth: date | None = None
+    diagnosis: str | None = Field(default=None, min_length=1)
+    # Partial merge into the patient's canonical clinical feature values.
+    clinical_features: dict[str, Any] | None = None
 
 
 class PatientGeneticsUpdate(BaseModel):
@@ -52,6 +56,20 @@ class PatientRead(BaseModel):
     clinical_data: ClinicalDataRead
     created_at: datetime
     updated_at: datetime
+
+
+class MissingPatientInputRead(BaseModel):
+    feature_id: str
+    label: str
+    required: bool
+
+
+class PatientRouteInputsRead(BaseModel):
+    route_id: str
+    patient_id: str
+    values: dict[str, Any]
+    missing: list[MissingPatientInputRead]
+    sources: dict[str, dict[str, Any]]
 
 
 class TreatmentPlanCreate(BaseModel):

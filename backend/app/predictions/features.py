@@ -48,6 +48,9 @@ class FeatureSchema(BaseModel):
     label: str = Field(min_length=1)
     dtype: FeatureDType
     default: Any
+    # Resolution metadata only. ``/predict`` keeps its existing contract of
+    # accepting every declared feature value explicitly.
+    required: bool = True
     category: str | None = None
     min: float | None = None
     max: float | None = None
@@ -121,6 +124,27 @@ def validate_feature_schemas(features: Iterable[FeatureSchema]) -> None:
         raise ValueError("Feature schemas contain duplicate feature ids.")
 
 
+def coerce_feature_value(feature: FeatureSchema, value: Any) -> Any:
+    """Validate and normalize one value against a route feature schema.
+
+    Numeric inputs stay numeric and categorical inputs must match a declared
+    option. Used by both request validation and patient-input resolution.
+    """
+
+    if feature.dtype == "numeric":
+        number = _numeric_value(value, f"Feature '{feature.id}'")
+        if feature.min is not None and number < feature.min:
+            raise ValueError(f"Feature '{feature.id}' must be between {feature.min} and {feature.max}.")
+        if feature.max is not None and number > feature.max:
+            raise ValueError(f"Feature '{feature.id}' must be between {feature.min} and {feature.max}.")
+        return int(number) if number.is_integer() else number
+
+    option_values = [option.value for option in (feature.options or [])]
+    if value not in option_values:
+        raise ValueError(f"Feature '{feature.id}' has an invalid categorical value.")
+    return value
+
+
 def validate_feature_values(features: Iterable[FeatureSchema], values: Any) -> dict[str, Any]:
     """Validate submitted values against the route's feature schemas.
 
@@ -139,22 +163,10 @@ def validate_feature_values(features: Iterable[FeatureSchema], values: Any) -> d
     if missing:
         raise ValueError(f"Missing required features: {', '.join(missing)}.")
 
-    normalized: dict[str, Any] = {}
-    for feature in feature_list:
-        raw_value = values[feature.id]
-        if feature.dtype == "numeric":
-            number = _numeric_value(raw_value, f"Feature '{feature.id}'")
-            if feature.min is not None and number < feature.min:
-                raise ValueError(f"Feature '{feature.id}' must be between {feature.min} and {feature.max}.")
-            if feature.max is not None and number > feature.max:
-                raise ValueError(f"Feature '{feature.id}' must be between {feature.min} and {feature.max}.")
-            normalized[feature.id] = int(number) if number.is_integer() else number
-        else:
-            option_values = [option.value for option in (feature.options or [])]
-            if raw_value not in option_values:
-                raise ValueError(f"Feature '{feature.id}' has an invalid categorical value.")
-            normalized[feature.id] = raw_value
-    return normalized
+    return {
+        feature.id: coerce_feature_value(feature, values[feature.id])
+        for feature in feature_list
+    }
 
 
 def feature_schema_from_legacy(feature: Feature) -> FeatureSchema:
