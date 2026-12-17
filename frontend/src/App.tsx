@@ -1,102 +1,217 @@
-import type { ReactNode } from "react";
-import { ThemeProvider } from "./context/ThemeContext";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
+
+import type { PredictionRoute } from "./api";
 import { AppShell } from "./components/AppShell";
-import { PatientProvider } from "./context/PatientContext";
-import { useDashboard } from "./hooks/useDashboard";
-import type { ResultRoute } from "./types";
-import { ClinicianView } from "./views/ClinicianView";
-import { IntakeView } from "./views/IntakeView";
+import { ThemeProvider } from "./context/ThemeContext";
+import { useAuth } from "./hooks/useAuth";
+import { createRouteEntry, usePredictionRoutes } from "./hooks/usePredictionRoutes";
+import { isLegacyResultPath, parseResultRouteId, resultPath } from "./lib/auth";
 import { LoginView } from "./views/LoginView";
-import { PatientView } from "./views/PatientView";
-import { PatientListView } from "./views/PatientListView";
-import { ScientistView } from "./views/ScientistView";
+import { PredictionRouteView } from "./views/PredictionRouteView";
 import "./App.css";
 
 /**
- * Top-level orchestrator: owns the container hook, provides the shared patient
- * model, gates on auth, and routes to the intake wizard or a result view. All
- * logic lives in useDashboard; every view below is presentational.
+ * Top-level orchestrator. Data flows are deliberately limited to auth, route
+ * discovery, and the discovered prediction routes; there are no hard-coded
+ * route ids, feature names, or output layouts below.
  */
 function App() {
-  const dashboard = useDashboard();
-  return(
-  <ThemeProvider>
-    <PatientProvider value={dashboard.patientApi}>{renderRoute(dashboard)}</PatientProvider>
-  </ThemeProvider>
+  return (
+    <ThemeProvider>
+      <AppContent />
+    </ThemeProvider>
   );
 }
 
-function renderRoute(dashboard: ReturnType<typeof useDashboard>): ReactNode {
-  const { authRequired, isAuthenticated, route, state } = dashboard;
-  const onLogout = authRequired ? dashboard.signOut : undefined;
+function AppContent() {
+  const auth = useAuth();
+  const discoveryEnabled = auth.authChecked && auth.isAuthenticated;
+  const discovery = usePredictionRoutes(discoveryEnabled);
 
-  if (authRequired && !isAuthenticated) {
-    return <LoginView dashboard={dashboard} />;
+  const [pathname, setPathname] = useState(() => window.location.pathname);
+
+  useEffect(() => {
+    const onPopState = () => setPathname(window.location.pathname);
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
+
+  const navigate = useCallback((routeId: string) => {
+    const path = resultPath(routeId);
+    if (window.location.pathname !== path) {
+      window.history.pushState({}, "", path);
+    }
+    setPathname(path);
+  }, []);
+
+  const requestedRouteId = parseResultRouteId(pathname);
+  const legacyPath = isLegacyResultPath(pathname);
+  const discoveryState = discovery.discovery;
+  const routes = discoveryState.status === "ready" ? discoveryState.routes : [];
+  const defaultRouteId =
+    discoveryState.status === "ready" ? discoveryState.defaultRouteId : null;
+
+  // Root and legacy role paths redirect to the first enabled route. Keeping this
+  // client-side avoids requiring a server rewrite for the old paths.
+  useEffect(() => {
+    if (discoveryState.status !== "ready" || defaultRouteId === null) return;
+    if (requestedRouteId === null || legacyPath) {
+      const path = resultPath(defaultRouteId);
+      if (window.location.pathname !== path) {
+        window.history.replaceState({}, "", path);
+      }
+      setPathname(path);
+    }
+  }, [discoveryState.status, defaultRouteId, requestedRouteId, legacyPath]);
+
+  if (!auth.authChecked) {
+    return <FullScreenMessage>Checking authentication…</FullScreenMessage>;
   }
 
-  if (route === "intake") {
+  if (auth.authRequired && !auth.isAuthenticated) {
     return (
-      <AppShell onNavigate={dashboard.navigate} onLogout={onLogout}>
-        <IntakeView dashboard={dashboard} />
-      </AppShell>
+      <LoginView
+        isLoginSubmitting={auth.isLoginSubmitting}
+        loginError={auth.loginError}
+        onLogin={auth.attemptLogin}
+      />
     );
   }
 
-  if (route === "patients") {
-    return (
-      <AppShell onNavigate={dashboard.navigate} onLogout={onLogout}>
-        <PatientListView dashboard={dashboard} />
-      </AppShell>
-    );
+  if (discoveryState.status === "idle" || discoveryState.status === "loading") {
+    return <FullScreenMessage>Loading prediction routes…</FullScreenMessage>;
   }
 
-  // ── Result routes: guard on the async data lifecycle ─────────────────────
-  const role: ResultRoute = route === "patient" ? "patient" : route === "scientist" ? "scientist" : "clinician";
-
-  if (state.status === "loading") {
-    return <FullScreenMessage>Loading clinical model configuration…</FullScreenMessage>;
-  }
-
-  if (state.status === "error") {
+  if (discoveryState.status === "error") {
     return (
       <FullScreenMessage>
-        <span className="font-semibold text-slate-900">Backend unavailable.</span> {state.message}
+        <span className="block font-semibold text-slate-900 dark:text-slate-100">
+          Prediction routes unavailable.
+        </span>
+        <span className="mt-1 block">{discoveryState.message}</span>
+        <button
+          type="button"
+          onClick={discovery.retry}
+          className="mt-4 bg-slate-900 text-white text-sm font-medium px-4 py-2 rounded-lg hover:bg-slate-700 transition-colors"
+        >
+          Retry
+        </button>
       </FullScreenMessage>
     );
   }
 
-  if (state.prediction === null) {
+  if (routes.length === 0) {
     return (
-      <AppShell role={role} onNavigate={dashboard.navigate} onLogout={authRequired ? dashboard.signOut : undefined}>
-        <div className="flex flex-col items-center justify-center gap-3 h-full text-center">
-          <p className="text-sm text-slate-500">No results yet. Start with the patient intake to generate a prediction.</p>
-          <button
-            type="button"
-            onClick={() => dashboard.navigate("intake")}
-            className="bg-slate-900 text-white text-sm font-medium px-4 py-2 rounded-lg hover:bg-slate-700 transition-colors"
-          >
-            Go to intake
-          </button>
-        </div>
-      </AppShell>
+      <FullScreenMessage>
+        <span className="block font-semibold text-slate-900 dark:text-slate-100">
+          No prediction routes are enabled.
+        </span>
+        <span className="mt-1 block">Ask an administrator to enable a prediction route.</span>
+        <button
+          type="button"
+          onClick={discovery.retry}
+          className="mt-4 bg-slate-900 text-white text-sm font-medium px-4 py-2 rounded-lg hover:bg-slate-700 transition-colors"
+        >
+          Retry
+        </button>
+      </FullScreenMessage>
     );
   }
 
-  const prediction = state.prediction;
+  const effectiveRouteId =
+    requestedRouteId !== null && !legacyPath ? requestedRouteId : defaultRouteId;
+  const selectedRoute = routes.find((route) => route.id === effectiveRouteId) ?? null;
 
   return (
-    <AppShell role={role} onNavigate={dashboard.navigate} onLogout={authRequired ? dashboard.signOut : undefined}>
-      {route === "patient" && <PatientView dashboard={dashboard} ready={state} prediction={prediction} />}
-      {route === "clinician" && <ClinicianView dashboard={dashboard} ready={state} prediction={prediction} />}
-      {route === "scientist" && <ScientistView dashboard={dashboard} ready={state} prediction={prediction} />}
+    <AppShell
+      routes={routes}
+      activeRouteId={selectedRoute?.id ?? null}
+      onNavigate={navigate}
+      onLogout={auth.authRequired ? auth.signOut : undefined}
+    >
+      {selectedRoute ? (
+        <RoutePage
+          route={selectedRoute}
+          entry={discovery.entries[selectedRoute.id] ?? createRouteEntry(selectedRoute)}
+          onValueChange={(featureId, value) =>
+            discovery.updateValue(selectedRoute.id, featureId, value)
+          }
+          onCalculate={() => void discovery.predict(selectedRoute)}
+          onExplain={() => void discovery.explain(selectedRoute)}
+          onReset={() => discovery.resetValues(selectedRoute)}
+        />
+      ) : (
+        <NotFound
+          routeId={requestedRouteId ?? ""}
+          firstRoute={routes[0]}
+          onNavigate={navigate}
+        />
+      )}
     </AppShell>
+  );
+}
+
+function RoutePage({
+  route,
+  entry,
+  onValueChange,
+  onCalculate,
+  onExplain,
+  onReset
+}: {
+  route: PredictionRoute;
+  entry: ReturnType<typeof createRouteEntry>;
+  onValueChange: (featureId: string, value: number) => void;
+  onCalculate: () => void;
+  onExplain: () => void;
+  onReset: () => void;
+}) {
+  return (
+    <PredictionRouteView
+      route={route}
+      entry={entry}
+      onValueChange={onValueChange}
+      onCalculate={onCalculate}
+      onExplain={onExplain}
+      onReset={onReset}
+    />
+  );
+}
+
+function NotFound({
+  routeId,
+  firstRoute,
+  onNavigate
+}: {
+  routeId: string;
+  firstRoute: PredictionRoute;
+  onNavigate: (routeId: string) => void;
+}) {
+  return (
+    <div className="flex flex-col items-center justify-center gap-3 h-full text-center">
+      <p className="text-sm text-slate-600 dark:text-slate-300">
+        Prediction route “{routeId}” was not found.
+      </p>
+      <a
+        href={resultPath(firstRoute.id)}
+        onClick={(event) => {
+          event.preventDefault();
+          onNavigate(firstRoute.id);
+        }}
+        className="bg-slate-900 text-white text-sm font-medium px-4 py-2 rounded-lg hover:bg-slate-700 transition-colors"
+      >
+        Go to {firstRoute.label}
+      </a>
+    </div>
   );
 }
 
 function FullScreenMessage({ children }: { children: ReactNode }) {
   return (
-    <main className="min-h-screen bg-[#faf7f5] flex items-center justify-center p-8">
-      <p className="text-sm text-slate-500 text-center max-w-md">{children}</p>
+    <main className="min-h-screen bg-[#faf7f5] dark:bg-slate-950 flex items-center justify-center p-8">
+      <div className="text-sm text-slate-500 dark:text-slate-400 text-center max-w-md">
+        {children}
+      </div>
     </main>
   );
 }

@@ -4,290 +4,102 @@ export const API_BASE_URL = (
 
 let basicAuthHeader: string | null = null;
 
+/** Presentation hint supplied by a prediction route for a feature input. */
+export type FeatureWidget = "slider" | "number" | "select";
+
 export type FeatureOption = {
   label: string;
+  /** Categorical codes are numeric in the current backend contract. */
   value: number;
 };
 
+/**
+ * A route-specific feature specification from discovery. `category` is an open
+ * string so routes can introduce new groups without a frontend release.
+ */
 export type FeatureSchema = {
   id: string;
   label: string;
   dtype: "numeric" | "categorical";
   default: number;
-  category: "clinical" | "medications" | "adherence";
+  category?: string;
   min?: number;
   max?: number;
   step?: number;
   options?: FeatureOption[];
+  /** Optional presentation hints; missing hints fall back to dtype defaults. */
+  widget?: FeatureWidget;
+  unit?: string;
+  help?: string;
 };
-export type PatientRecord = {
+
+/** The closed v1 output-type registry, plus room for unknown future types. */
+export type OutputType =
+  | "classification"
+  | "regression"
+  | "score"
+  | "shap"
+  | "text_explanation"
+  | "embedding"
+  | "anomaly"
+  | "table"
+  | "cif_curve"
+  | "counterfactual_cif_curve"
+  | "ite"
+  | "json";
+
+export type OutputDescriptor = {
+  type: OutputType | string;
   id: string;
-  clinician_id: string;
-  first_name: string;
-  last_name: string;
-  clinical_data: {
-    date_of_birth: string; // "YYYY-MM-DD"
-    diagnosis: string;
-    clinical_features: Record<string, number>;
-    genetics: Record<string, unknown>;
-    proteomics: Record<string, unknown>;
-  };
-  created_at: string;
-  updated_at: string;
+  label: string;
+  required: boolean;
 };
 
-export function fetchPatients(): Promise<PatientRecord[]> {
-  return requestJson<PatientRecord[]>("/api/patients");
-}
+export type PredictionRouteEndpoints = {
+  predict: string;
+  explain?: string | null;
+};
 
-export type TreatmentPlanRecord = {
+/** One enabled route returned by `GET /api/prediction-routes`. */
+export type PredictionRoute = {
   id: string;
-  patient_id: string;
-  clinician_id: string;
-  start_date: string | null; // "YYYY-MM-DD"
-  end_date: string | null; // null = ongoing
-  medications: Record<string, number>;
-  adherence: Record<string, number>;
-  created_at: string;
-  updated_at: string;
-};
-
-export function fetchTreatmentPlans(patientId: string): Promise<TreatmentPlanRecord[]> {
-  return requestJson<TreatmentPlanRecord[]>(
-    `/api/patients/${encodeURIComponent(patientId)}/treatment-plans`
-  );
-}
-
-export type TreatmentPlanCreatePayload = {
-  start_date?: string | null; // "YYYY-MM-DD"; omit to default to today
-  end_date?: string | null;
-  medications: Record<string, number>;
-  adherence: Record<string, number>;
-};
-
-export function createTreatmentPlan(
-  patientId: string,
-  payload: TreatmentPlanCreatePayload
-): Promise<TreatmentPlanRecord> {
-  return requestJson<TreatmentPlanRecord>(
-    `/api/patients/${encodeURIComponent(patientId)}/treatment-plans`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload)
-    }
-  );
-}
-
-export type PatientCreatePayload = {
-  first_name: string;
-  last_name: string;
-  clinical_data: {
-    date_of_birth: string; // YYYY-MM-DD
-    diagnosis: string;
-    clinical_features: Record<string, number>;
-    genetics: Record<string, unknown>;
-    proteomics: Record<string, unknown>;
-  };
-};
-
-export type PatientRead = {
-  id: string;
-  clinician_id: string;
-  first_name: string;
-  last_name: string;
-  clinical_data: PatientCreatePayload["clinical_data"];
-  created_at: string;
-  updated_at: string;
-};
-
-export type PatientGeneticsPayload = {
-  available: boolean;
-  genes: Record<string, PgxDiplotype>;
-};
-
-export function createPatient(payload: PatientCreatePayload): Promise<PatientRead> {
-  return requestJson<PatientRead>("/api/patients", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload)
-  });
-}
-
-export function updatePatientGenetics(
-  patientId: string,
-  payload: PatientGeneticsPayload
-): Promise<PatientRead> {
-  return requestJson<PatientRead>(
-    `/api/patients/${encodeURIComponent(patientId)}/genetics`,
-    {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload)
-    }
-  );
-}
-
-export type FeaturesResponse = {
+  label: string;
+  description?: string;
   features: FeatureSchema[];
-  feature_groups: {
-    clinical: FeatureSchema[];
-    medications: FeatureSchema[];
-    adherence: FeatureSchema[];
-  };
-  defaults: Record<string, number>;
-  model_feature_order: string[];
-  confidence_level: {
-    default: number;
-    min: number;
-    max: number;
-    step: number;
-  };
+  outputs: OutputDescriptor[];
+  endpoints: PredictionRouteEndpoints;
+  default?: boolean;
+  supports_explain?: boolean;
+  schema_version?: string;
+  order?: number;
+  [key: string]: unknown;
 };
 
-export type ConformalPrediction = {
-  confidence_level: number;
-  alpha: number;
-  label: "Responsive" | "Resistant" | "Uncertain";
-  included_classes: string[];
+export type PredictionRoutesResponse = {
+  schema_version?: string;
+  default_route_id?: string | null;
+  routes: PredictionRoute[];
 };
 
-export type PredictionResponse = {
-  features: Record<string, number>;
-  prediction: {
-    probability_resistance: number;
-    predicted_class: "Responsive" | "Resistant";
-    conformal_prediction: ConformalPrediction;
-  };
-  shap_values: Array<{
-    feature_id: string;
-    feature_label: string;
-    selected_value: number;
-    selected_value_label: string;
-    shap_value: number;
-    abs_shap_value: number;
-    direction: "raises" | "lowers" | "neutral";
-  }>;
-  top_contributors: {
-    positive: Array<{
-      feature_id: string;
-      feature_label: string;
-      selected_value: string;
-      shap_value: number;
-      direction: "raises" | "lowers";
-    }>;
-    negative: Array<{
-      feature_id: string;
-      feature_label: string;
-      selected_value: string;
-      shap_value: number;
-      direction: "raises" | "lowers";
-    }>;
-  };
-  tsne: {
-    selected: {
-      x: number;
-      y: number;
-    };
-  };
-  disclaimer: string;
-};
-
-export type ExplainResponse = {
-  features: Record<string, number>;
-  prediction: PredictionResponse["prediction"];
-  top_contributors: PredictionResponse["top_contributors"];
-  explanation: string;
-};
-
-export type TsneResponse = {
-  points: Array<{
-    x: number;
-    y: number;
-    class_value: 0 | 1;
-    class_label: "Responsive" | "Resistant";
-  }>;
-};
-
-export type PgxDiplotype = {
-  allele1: string;
-  allele2: string;
-};
-
-export type PgxGeneOptions = {
-  gene: string;
+/** One standardized block inside a prediction envelope. */
+export type OutputBlock = {
+  type: OutputType | string;
+  id: string;
   label: string;
-  alleles: string[];
-  common_alleles: string[];
-  phenotypes: string[];
+  value: unknown;
+  metadata?: Record<string, unknown>;
 };
 
-export type PgxDrugOption = {
-  drug: string;
-  label: string;
-  genes: string[];
+/** Versioned prediction/explain response envelope. */
+export type PredictionEnvelope = {
+  schema_version?: string;
+  route_id: string;
+  features: Record<string, unknown>;
+  outputs: OutputBlock[];
+  model?: Record<string, unknown>;
+  disclaimer?: string;
+  warnings?: string[];
 };
-
-export type PgxOptionsResponse = {
-  genes: PgxGeneOptions[];
-  drugs: PgxDrugOption[];
-};
-
-export type PgxInterpretRequest = {
-  genes?: Record<string, PgxDiplotype>;
-  drugs?: string[];
-};
-
-export type PgxGeneInterpretation = {
-  gene: string;
-  allele1: string;
-  allele2: string;
-  diplotype: string;
-  phenotype: string;
-  activity_score: number | null;
-  function1: string | null;
-  function2: string | null;
-  priority: string | null;
-  is_indeterminate: boolean;
-};
-
-export type PgxDrugRecommendation = {
-  drug_id: string;
-  drug: string;
-  required_genes: string[];
-  provided_genes: string[];
-  status: "available" | "unavailable";
-  recommendation: string | null;
-  unavailable_reason: string | null;
-  recommendation_source: string | null;
-  cpic_recommendation_id: number | null;
-  cpic_classification: string | null;
-  guideline: string | null;
-  cpic_level: string | null;
-  cpic_level_status: string | null;
-  pmids: string[];
-};
-
-export type PgxInterpretResponse = {
-  genes: PgxGeneInterpretation[];
-  drug_recommendations: PgxDrugRecommendation[];
-  recommendation_source: string;
-  recommendation_source_url: string;
-  recommendation_retrieved_at: string;
-  disclaimer: string;
-};
-
-export function fetchPgxOptions(): Promise<PgxOptionsResponse> {
-  return requestJson<PgxOptionsResponse>("/api/pgx/options");
-}
-
-export function fetchPgxInterpretation(payload: PgxInterpretRequest): Promise<PgxInterpretResponse> {
-  return requestJson<PgxInterpretResponse>("/api/pgx/interpret", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload)
-  });
-}
 
 export type AuthStatusResponse = {
   auth_enabled: boolean;
@@ -296,6 +108,40 @@ export type AuthStatusResponse = {
 export type VersionResponse = {
   version: string;
 };
+
+export function fetchPredictionRoutes(): Promise<PredictionRoutesResponse> {
+  return requestJson<PredictionRoutesResponse>("/api/prediction-routes");
+}
+
+export function predictRoute(
+  route: PredictionRoute,
+  features: Record<string, number>
+): Promise<PredictionEnvelope> {
+  const endpoint = route.endpoints?.predict;
+  if (!endpoint) {
+    return Promise.reject(new Error(`Prediction route "${route.id}" has no predict endpoint.`));
+  }
+  return requestJson<PredictionEnvelope>(endpoint, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ features })
+  });
+}
+
+export function explainRoute(
+  route: PredictionRoute,
+  features: Record<string, number>
+): Promise<PredictionEnvelope> {
+  const endpoint = route.endpoints?.explain;
+  if (!endpoint) {
+    return Promise.reject(new Error(`Prediction route "${route.id}" does not support explanations.`));
+  }
+  return requestJson<PredictionEnvelope>(endpoint, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ features })
+  });
+}
 
 function getAuthHeaders(init?: RequestInit): Headers {
   const headers = new Headers(init?.headers);
@@ -366,37 +212,5 @@ export function verifyBasicAuth(header: string): Promise<void> {
   return requestNoContent("/api/auth/login", {
     method: "POST",
     headers: { Authorization: header }
-  });
-}
-
-export function fetchFeatures(): Promise<FeaturesResponse> {
-  return requestJson<FeaturesResponse>("/api/features");
-}
-
-export function fetchTsne(): Promise<TsneResponse> {
-  return requestJson<TsneResponse>("/api/tsne");
-}
-
-export function fetchPredict(payload: {
-  features: Record<string, number>;
-  confidence_level: number;
-  date_of_birth?: string | null;
-}): Promise<PredictionResponse> {
-  return requestJson<PredictionResponse>("/api/predict", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload)
-  });
-}
-
-export function fetchExplain(payload: {
-  features: Record<string, number>;
-  confidence_level: number;
-  date_of_birth?: string | null;
-}): Promise<ExplainResponse> {
-  return requestJson<ExplainResponse>("/api/explain", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload)
   });
 }

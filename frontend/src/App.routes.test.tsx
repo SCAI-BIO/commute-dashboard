@@ -1,79 +1,181 @@
-import { render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { DashboardApi } from "./hooks/useDashboard";
-import { makeDashboard, makeReadyState, predictionResponse } from "./test/fixtures";
+import type { PredictionRoutesApi } from "./hooks/usePredictionRoutes";
+import type { AuthApi } from "./hooks/useAuth";
+import type { DiscoveryState } from "./types";
+import {
+  cifBlock,
+  classificationBlock,
+  makeEntry,
+  makeEnvelope,
+  riskRoute,
+  survivalRoute
+} from "./test/fixtures";
 
-const { dashboardRef } = vi.hoisted(() => ({ dashboardRef: { current: null as DashboardApi | null } }));
-
-vi.mock("./hooks/useDashboard", () => ({
-  useDashboard: () => dashboardRef.current
+const { authRef, discoveryRef } = vi.hoisted(() => ({
+  authRef: { current: null as AuthApi | null },
+  discoveryRef: { current: null as PredictionRoutesApi | null }
 }));
 
+vi.mock("./hooks/useAuth", () => ({
+  useAuth: () => authRef.current
+}));
+
+vi.mock("./hooks/usePredictionRoutes", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./hooks/usePredictionRoutes")>();
+  return {
+    ...actual,
+    usePredictionRoutes: () => discoveryRef.current
+  };
+});
+
 vi.mock("./components/VersionBadge", () => ({ VersionBadge: () => <span>v-test</span> }));
-vi.mock("./views/LoginView", () => ({ LoginView: () => <div data-testid="login-view" /> }));
-vi.mock("./views/IntakeView", () => ({ IntakeView: () => <div data-testid="intake-view" /> }));
-vi.mock("./views/PatientListView", () => ({ PatientListView: () => <div data-testid="patient-list-view" /> }));
-vi.mock("./views/PatientView", () => ({ PatientView: () => <div data-testid="patient-view" /> }));
-vi.mock("./views/ClinicianView", () => ({ ClinicianView: () => <div data-testid="clinician-view" /> }));
-vi.mock("./views/ScientistView", () => ({ ScientistView: () => <div data-testid="scientist-view" /> }));
 
 import App from "./App";
 
-function renderWith(overrides: Partial<DashboardApi>) {
-  dashboardRef.current = makeDashboard(overrides);
+const readyDiscovery: DiscoveryState = {
+  status: "ready",
+  routes: [riskRoute, survivalRoute],
+  defaultRouteId: "risk-demo"
+};
+
+function auth(overrides: Partial<AuthApi> = {}): AuthApi {
+  return {
+    authRequired: false,
+    authChecked: true,
+    isAuthenticated: true,
+    loginError: null,
+    isLoginSubmitting: false,
+    attemptLogin: vi.fn(async () => {}),
+    signOut: vi.fn(),
+    ...overrides
+  };
+}
+
+function routesApi(
+  discovery: DiscoveryState,
+  overrides: Partial<PredictionRoutesApi> = {}
+): PredictionRoutesApi {
+  return {
+    discovery,
+    entries: {
+      "risk-demo": makeEntry(riskRoute),
+      "survival-demo": makeEntry(survivalRoute)
+    },
+    retry: vi.fn(),
+    updateValue: vi.fn(),
+    resetValues: vi.fn(),
+    predict: vi.fn(async () => {}),
+    explain: vi.fn(async () => {}),
+    ...overrides
+  };
+}
+
+function renderApp({
+  authApi = auth(),
+  discovery = routesApi(readyDiscovery)
+}: {
+  authApi?: AuthApi;
+  discovery?: PredictionRoutesApi;
+} = {}) {
+  authRef.current = authApi;
+  discoveryRef.current = discovery;
   return render(<App />);
 }
 
-describe("App routing", () => {
+describe("App discovery-driven routing", () => {
+  beforeEach(() => {
+    window.history.pushState({}, "", "/");
+  });
+
   afterEach(() => {
-    dashboardRef.current = null;
+    authRef.current = null;
+    discoveryRef.current = null;
   });
 
   it("shows the login view when auth is required and the user is not signed in", () => {
-    renderWith({ authRequired: true, isAuthenticated: false });
-    expect(screen.getByTestId("login-view")).toBeInTheDocument();
+    renderApp({ authApi: auth({ authRequired: true, isAuthenticated: false }) });
+    expect(screen.getByRole("heading", { name: "Dashboard login" })).toBeInTheDocument();
   });
 
-  it("routes to the intake wizard", () => {
-    renderWith({ route: "intake" });
-    expect(screen.getByTestId("intake-view")).toBeInTheDocument();
+  it("shows a loading state while discovery is in flight", () => {
+    renderApp({ discovery: routesApi({ status: "loading" }) });
+    expect(screen.getByText("Loading prediction routes…")).toBeInTheDocument();
   });
 
-  it("routes to the patient list", () => {
-    renderWith({ route: "patients" });
-    expect(screen.getByTestId("patient-list-view")).toBeInTheDocument();
+  it("shows a retryable error state when discovery fails", () => {
+    const retry = vi.fn();
+    renderApp({
+      discovery: routesApi({ status: "error", message: "connection refused" }, { retry })
+    });
+    expect(screen.getByText("Prediction routes unavailable.")).toBeInTheDocument();
+    expect(screen.getByText("connection refused")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(retry).toHaveBeenCalledTimes(1);
   });
 
-  it("shows a loading message while the result data is loading", () => {
-    renderWith({ route: "clinician", state: { status: "loading" } });
-    expect(screen.getByText("Loading clinical model configuration…")).toBeInTheDocument();
+  it("shows an empty state when discovery returns zero routes", () => {
+    renderApp({
+      discovery: routesApi({ status: "ready", routes: [], defaultRouteId: null })
+    });
+    expect(screen.getByText("No prediction routes are enabled.")).toBeInTheDocument();
   });
 
-  it("shows the backend-unavailable message on error", () => {
-    renderWith({ route: "clinician", state: { status: "error", message: "connection refused" } });
-    expect(screen.getByText("Backend unavailable.")).toBeInTheDocument();
-    expect(screen.getByText(/connection refused/)).toBeInTheDocument();
+  it("redirects the root path to the first enabled route", async () => {
+    renderApp();
+    await waitFor(() => expect(window.location.pathname).toBe("/results/risk-demo"));
+    expect(screen.getByRole("heading", { name: "Risk demo" })).toBeInTheDocument();
   });
 
-  it("prompts for intake when there is no prediction yet", () => {
-    renderWith({ route: "clinician", state: makeReadyState({ prediction: null }) });
-    expect(screen.getByText(/No results yet/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Go to intake" })).toBeInTheDocument();
+  it("redirects legacy role paths to the first enabled route", async () => {
+    window.history.pushState({}, "", "/results/clinician");
+    renderApp();
+    await waitFor(() => expect(window.location.pathname).toBe("/results/risk-demo"));
+    expect(screen.getByRole("heading", { name: "Risk demo" })).toBeInTheDocument();
   });
 
-  it("renders the patient result view", () => {
-    renderWith({ route: "patient", state: makeReadyState({ prediction: predictionResponse }) });
-    expect(screen.getByTestId("patient-view")).toBeInTheDocument();
+  it("shows a not-found message with a link to the first route for unknown ids", async () => {
+    window.history.pushState({}, "", "/results/unknown-route");
+    renderApp();
+
+    expect(screen.getByText(/Prediction route “unknown-route” was not found/)).toBeInTheDocument();
+    const link = screen.getByRole("link", { name: "Go to Risk demo" });
+    fireEvent.click(link);
+
+    await waitFor(() => expect(window.location.pathname).toBe("/results/risk-demo"));
+    expect(screen.getByRole("heading", { name: "Risk demo" })).toBeInTheDocument();
   });
 
-  it("renders the clinician result view", () => {
-    renderWith({ route: "clinician", state: makeReadyState({ prediction: predictionResponse }) });
-    expect(screen.getByTestId("clinician-view")).toBeInTheDocument();
+  it("renders one nav item per route from discovery order", () => {
+    renderApp();
+    const nav = screen.getByRole("navigation", { name: "Prediction routes" });
+    const labels = Array.from(nav.querySelectorAll("button")).map((button) => button.textContent);
+    expect(labels).toEqual(["Risk demo", "Survival demo"]);
   });
 
-  it("renders the scientist result view", () => {
-    renderWith({ route: "scientist", state: makeReadyState({ prediction: predictionResponse }) });
-    expect(screen.getByTestId("scientist-view")).toBeInTheDocument();
+  it("switches routes from the sidebar and only shows that route's outputs", async () => {
+    const discovery = routesApi(readyDiscovery, {
+      entries: {
+        "risk-demo": makeEntry(riskRoute, {
+          prediction: makeEnvelope("risk-demo", [classificationBlock]),
+          predictionStatus: "success"
+        }),
+        "survival-demo": makeEntry(survivalRoute, {
+          prediction: makeEnvelope("survival-demo", [cifBlock]),
+          predictionStatus: "success"
+        })
+      }
+    });
+    renderApp({ discovery });
+
+    expect(screen.getByText("68.0%")).toBeInTheDocument();
+    expect(screen.queryByText("Cumulative incidence")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Survival demo" }));
+
+    await waitFor(() => expect(window.location.pathname).toBe("/results/survival-demo"));
+    expect(screen.getByText("Cumulative incidence — Control")).toBeInTheDocument();
+    expect(screen.queryByText("68.0%")).not.toBeInTheDocument();
   });
 });

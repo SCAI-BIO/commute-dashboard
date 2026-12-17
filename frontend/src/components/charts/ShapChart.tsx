@@ -1,7 +1,8 @@
-import type { PredictionResponse } from "../../api";
 import { SectionLabel } from "../Card";
 
-type ShapValues = PredictionResponse["shap_values"];
+/** One contribution entry from a generic `shap` output block. */
+export type ShapEntry = Record<string, unknown>;
+
 interface ShapRow {
   name: string;
   value: number;
@@ -25,31 +26,66 @@ const MEDICATION_KEYWORDS = [
   "genotype"
 ];
 
+function textual(value: unknown): string | null {
+  return typeof value === "string" && value.trim().length > 0 ? value : null;
+}
+
+function numeric(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+function entryLabel(entry: ShapEntry, index: number): string {
+  return (
+    textual(entry.feature_label) ??
+    textual(entry.label) ??
+    textual(entry.name) ??
+    textual(entry.feature_id) ??
+    `Feature ${index + 1}`
+  );
+}
+
+function entryValue(entry: ShapEntry): number {
+  return (
+    numeric(entry.shap_value) ??
+    numeric(entry.contribution) ??
+    numeric(entry.impact) ??
+    numeric(entry.value) ??
+    0
+  );
+}
+
 function isMedicationFactor(label: string): boolean {
   const lower = label.toLowerCase();
   return MEDICATION_KEYWORDS.some((keyword) => lower.includes(keyword));
 }
 
-/** Split raw SHAP values into the two labelled groups shown in the mockups. */
-function partition(shapValues: ShapValues): { clinical: ShapRow[]; medication: ShapRow[] } {
+/** Split generic contribution entries into the two labelled groups. */
+function partition(entries: ShapEntry[]): { clinical: ShapRow[]; medication: ShapRow[] } {
   const clinical: ShapRow[] = [];
   const medication: ShapRow[] = [];
-  shapValues.forEach((entry) => {
-    const row = { name: entry.feature_label, value: +entry.shap_value.toFixed(2) };
-    (isMedicationFactor(entry.feature_label) ? medication : clinical).push(row);
+  entries.forEach((entry, index) => {
+    const label = entryLabel(entry, index);
+    const row = { name: label, value: +entryValue(entry).toFixed(2) };
+    (isMedicationFactor(label) ? medication : clinical).push(row);
   });
   const byMagnitude = (a: ShapRow, b: ShapRow) => Math.abs(b.value) - Math.abs(a.value);
   return { clinical: clinical.sort(byMagnitude), medication: medication.sort(byMagnitude) };
 }
 
 /**
- * Grouped SHAP contribution chart. Each row is a diverging bar around a centre
- * axis: bars to the right (positive) increase risk, bars to the left decrease
- * it. Colours follow the mockup — muted rose for positive, green for negative.
+ * Generic SHAP/contribution chart. Each row is a diverging bar around a centre
+ * axis: bars to the right (positive) increase the outcome, bars to the left
+ * decrease it. Works with any object carrying a label and a numeric
+ * contribution, so new routes do not need frontend changes.
  */
-export function ShapChart({ shapValues }: { shapValues: ShapValues }) {
-  const { clinical, medication } = partition(shapValues);
-  const maxAbs = Math.max(0.001, ...shapValues.map((e) => Math.abs(e.shap_value)));
+export function ShapChart({ shapValues }: { shapValues: ShapEntry[] }) {
+  const entries = Array.isArray(shapValues) ? shapValues : [];
+  if (entries.length === 0) {
+    return <p className="text-sm text-slate-500 dark:text-slate-400">No feature contributions were returned.</p>;
+  }
+
+  const { clinical, medication } = partition(entries);
+  const maxAbs = Math.max(0.001, ...entries.map((entry) => Math.abs(entryValue(entry))));
 
   return (
     <div className="space-y-5">
@@ -66,8 +102,8 @@ export function ShapChart({ shapValues }: { shapValues: ShapValues }) {
         </div>
       )}
       <p className="text-[11px] text-slate-400 dark:text-slate-500 leading-relaxed text-center pt-1">
-        SHAP values indicate clinical and biological variables influencing resistance prediction. Bars to the left indicate a
-        decrease in risk due to the factor, while bars to the right indicate an increase.
+        Contribution values indicate how strongly each declared factor moves the prediction. Bars to
+        the left decrease the outcome, while bars to the right increase it.
       </p>
     </div>
   );

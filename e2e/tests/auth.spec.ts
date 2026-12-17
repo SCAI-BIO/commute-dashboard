@@ -12,10 +12,16 @@ test.describe("authentication", () => {
     await expect(page.getByRole("heading", { name: "Dashboard login" })).toBeVisible();
   });
 
-  test("accepts valid credentials and lands on the patient list", async ({ page }) => {
+  test("accepts valid credentials and lands on the first discovered route", async ({ page }) => {
     await page.goto("/");
     await signIn(page);
 
-    await expect(page.getByRole("heading", { name: "Patient Overview" })).toBeVisible();
+    await expect(page).toHaveURL(/\/results\/treatment-resistance-demo/);
+    await expect(
+      page.getByRole("navigation", { name: "Prediction routes" }).getByRole("button", {
+        name: "Treatment resistance (demo)"
+      })
+    ).toBeVisible();
+    await expect(page.getByRole("button", { name: "Calculate" })).toBeVisible();
   });
 });
