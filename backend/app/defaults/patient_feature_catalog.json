@@ -1,0 +1,323 @@
+{
+  "features": [
+    {
+      "id": "date_of_birth",
+      "label": "Date of birth",
+      "dtype": "date",
+      "storage": "demographic",
+      "category": "demographics",
+      "widget": "date",
+      "help": "Used to derive age; age is never stored separately."
+    },
+    {
+      "id": "diagnosis",
+      "label": "Diagnosis",
+      "dtype": "string",
+      "storage": "demographic",
+      "category": "demographics",
+      "widget": "text"
+    },
+    {
+      "id": "age",
+      "label": "Age (years)",
+      "dtype": "numeric",
+      "storage": "derived",
+      "category": "demographics",
+      "default": 40,
+      "min": 18,
+      "max": 80,
+      "step": 1,
+      "widget": "number",
+      "unit": "years",
+      "derived_from": "date_of_birth",
+      "transform": "age",
+      "help": "Derived from date_of_birth. It is not stored on the patient."
+    },
+    {
+      "id": "sex_at_birth",
+      "label": "Sex at birth",
+      "dtype": "categorical",
+      "storage": "clinical_feature",
+      "category": "clinical",
+      "default": 0,
+      "default_on_create": true,
+      "widget": "select",
+      "options": [
+        { "label": "Male", "value": 0 },
+        { "label": "Female", "value": 1 },
+        { "label": "Other", "value": 2 }
+      ]
+    },
+    {
+      "id": "phq9",
+      "label": "PHQ-9 (0-27)",
+      "dtype": "numeric",
+      "storage": "clinical_feature",
+      "category": "clinical",
+      "default": 18,
+      "default_on_create": true,
+      "min": 0,
+      "max": 27,
+      "step": 1,
+      "widget": "slider"
+    },
+    {
+      "id": "duration_months",
+      "label": "Current episode duration (months)",
+      "dtype": "numeric",
+      "storage": "clinical_feature",
+      "category": "clinical",
+      "default": 6,
+      "default_on_create": true,
+      "min": 0,
+      "max": 60,
+      "step": 1,
+      "widget": "number",
+      "unit": "months"
+    },
+    {
+      "id": "previous_failures",
+      "label": "Previous adequate treatment failures",
+      "dtype": "numeric",
+      "storage": "clinical_feature",
+      "category": "clinical",
+      "default": 1,
+      "default_on_create": true,
+      "min": 0,
+      "max": 5,
+      "step": 1,
+      "widget": "number"
+    },
+    {
+      "id": "sleep_severity",
+      "label": "Sleep disturbance",
+      "dtype": "categorical",
+      "storage": "clinical_feature",
+      "category": "clinical",
+      "default": 1,
+      "default_on_create": true,
+      "widget": "select",
+      "options": [
+        { "label": "None", "value": 0 },
+        { "label": "Mild", "value": 1 },
+        { "label": "Severe", "value": 2 }
+      ]
+    },
+    {
+      "id": "substance_use",
+      "label": "Substance use",
+      "dtype": "categorical",
+      "storage": "clinical_feature",
+      "category": "clinical",
+      "default": 0,
+      "default_on_create": true,
+      "widget": "select",
+      "options": [
+        { "label": "None", "value": 0 },
+        { "label": "Occasional", "value": 1 },
+        { "label": "Regular", "value": 2 }
+      ]
+    },
+    {
+      "id": "comorbid_anxiety",
+      "label": "Comorbid anxiety",
+      "dtype": "categorical",
+      "storage": "clinical_feature",
+      "category": "clinical",
+      "default": 0,
+      "default_on_create": true,
+      "widget": "select",
+      "options": [
+        { "label": "No", "value": 0 },
+        { "label": "Yes", "value": 1 }
+      ]
+    },
+    {
+      "id": "covid_infection_severity",
+      "label": "Reported COVID-19 infection severity",
+      "dtype": "categorical",
+      "storage": "clinical_feature",
+      "category": "covid",
+      "default": 0,
+      "widget": "select",
+      "options": [
+        { "label": "None", "value": 0 },
+        { "label": "Mild", "value": 1 },
+        { "label": "Moderate", "value": 2 },
+        { "label": "Severe / hospitalized", "value": 3 }
+      ]
+    },
+    {
+      "id": "months_since_covid",
+      "label": "Months since COVID-19 infection",
+      "dtype": "numeric",
+      "storage": "clinical_feature",
+      "category": "covid",
+      "default": 0,
+      "min": 0,
+      "max": 36,
+      "step": 1,
+      "widget": "number",
+      "unit": "months"
+    },
+    {
+      "id": "diabetes",
+      "label": "Diabetes",
+      "dtype": "categorical",
+      "storage": "clinical_feature",
+      "category": "comorbidities",
+      "default": 0,
+      "widget": "select",
+      "options": [
+        { "label": "No", "value": 0 },
+        { "label": "Yes", "value": 1 }
+      ]
+    },
+    {
+      "id": "hypertension",
+      "label": "Hypertension",
+      "dtype": "categorical",
+      "storage": "clinical_feature",
+      "category": "comorbidities",
+      "default": 0,
+      "widget": "select",
+      "options": [
+        { "label": "No", "value": 0 },
+        { "label": "Yes", "value": 1 }
+      ]
+    },
+    {
+      "id": "cardiovascular_disease",
+      "label": "Cardiovascular disease",
+      "dtype": "categorical",
+      "storage": "clinical_feature",
+      "category": "comorbidities",
+      "default": 0,
+      "widget": "select",
+      "options": [
+        { "label": "No", "value": 0 },
+        { "label": "Yes", "value": 1 }
+      ]
+    },
+    {
+      "id": "chronic_kidney_disease",
+      "label": "Chronic kidney disease",
+      "dtype": "categorical",
+      "storage": "clinical_feature",
+      "category": "comorbidities",
+      "default": 0,
+      "widget": "select",
+      "options": [
+        { "label": "No", "value": 0 },
+        { "label": "Yes", "value": 1 }
+      ]
+    },
+    {
+      "id": "immunosuppression",
+      "label": "Immunosuppression",
+      "dtype": "categorical",
+      "storage": "clinical_feature",
+      "category": "comorbidities",
+      "default": 0,
+      "widget": "select",
+      "options": [
+        { "label": "No", "value": 0 },
+        { "label": "Yes", "value": 1 }
+      ]
+    },
+    {
+      "id": "bmi",
+      "label": "Body mass index",
+      "dtype": "numeric",
+      "storage": "clinical_feature",
+      "category": "lifestyle",
+      "default": 25,
+      "min": 15,
+      "max": 50,
+      "step": 0.1,
+      "widget": "number",
+      "unit": "kg/m2"
+    },
+    {
+      "id": "physical_activity_minutes_per_week",
+      "label": "Physical activity (minutes/week)",
+      "dtype": "numeric",
+      "storage": "clinical_feature",
+      "category": "lifestyle",
+      "default": 150,
+      "min": 0,
+      "max": 600,
+      "step": 10,
+      "widget": "number",
+      "unit": "minutes/week"
+    },
+    {
+      "id": "smoking_status",
+      "label": "Smoking status",
+      "dtype": "categorical",
+      "storage": "clinical_feature",
+      "category": "lifestyle",
+      "default": 0,
+      "widget": "select",
+      "options": [
+        { "label": "Never", "value": 0 },
+        { "label": "Former", "value": 1 },
+        { "label": "Current", "value": 2 }
+      ]
+    },
+    {
+      "id": "alcohol_units_per_week",
+      "label": "Alcohol consumption (units/week)",
+      "dtype": "numeric",
+      "storage": "clinical_feature",
+      "category": "lifestyle",
+      "default": 0,
+      "min": 0,
+      "max": 40,
+      "step": 1,
+      "widget": "number",
+      "unit": "units/week"
+    },
+    {
+      "id": "diet_quality",
+      "label": "Diet quality",
+      "dtype": "categorical",
+      "storage": "clinical_feature",
+      "category": "lifestyle",
+      "default": 1,
+      "widget": "select",
+      "options": [
+        { "label": "Poor", "value": 0 },
+        { "label": "Average", "value": 1 },
+        { "label": "Good", "value": 2 }
+      ]
+    },
+    {
+      "id": "cognitive_activity",
+      "label": "Cognitive activity",
+      "dtype": "categorical",
+      "storage": "clinical_feature",
+      "category": "lifestyle",
+      "default": 1,
+      "widget": "select",
+      "options": [
+        { "label": "Low", "value": 0 },
+        { "label": "Moderate", "value": 1 },
+        { "label": "High", "value": 2 }
+      ]
+    },
+    {
+      "id": "sleep_hours",
+      "label": "Sleep duration",
+      "dtype": "numeric",
+      "storage": "clinical_feature",
+      "category": "lifestyle",
+      "default": 7,
+      "min": 3,
+      "max": 12,
+      "step": 0.1,
+      "widget": "number",
+      "unit": "hours"
+    }
+  ]
+}
