@@ -8,6 +8,8 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 DEFAULT_CORS_ORIGINS = ("http://localhost:3000", "http://localhost:5173", "http://localhost:5174")
+# Package-adjacent model directory: `backend/models` locally, `/app/models` in the image.
+DEFAULT_MODELS_DIR = Path(__file__).resolve().parent.parent / "models"
 
 
 class BackendSettings(BaseModel):
@@ -19,6 +21,7 @@ class BackendSettings(BaseModel):
     backend_basic_auth_username: str | None = None
     backend_basic_auth_password: str | None = None
     backend_database_url: str = "sqlite:///./db.sqlite3"
+    models_dir: str = str(DEFAULT_MODELS_DIR)
     model_artifact_path: str | None = None
     features_config_path: str | None = None
     prediction_routes_config_path: str | None = None
@@ -33,6 +36,7 @@ class BackendSettings(BaseModel):
         "backend_basic_auth_username",
         "backend_basic_auth_password",
         "backend_database_url",
+        "models_dir",
         "model_artifact_path",
         "features_config_path",
         "prediction_routes_config_path",
@@ -103,6 +107,7 @@ def _load_backend_settings() -> BackendSettings:
         "backend_basic_auth_username": os.getenv("BACKEND_BASIC_AUTH_USERNAME"),
         "backend_basic_auth_password": os.getenv("BACKEND_BASIC_AUTH_PASSWORD"),
         "backend_database_url": os.getenv("BACKEND_DATABASE_URL"),
+        "models_dir": os.getenv("BACKEND_MODELS_DIR"),
         "model_artifact_path": os.getenv("MODEL_ARTIFACT_PATH"),
         "features_config_path": os.getenv("FEATURES_CONFIG_PATH"),
         "prediction_routes_config_path": os.getenv("PREDICTION_ROUTES_CONFIG_PATH"),

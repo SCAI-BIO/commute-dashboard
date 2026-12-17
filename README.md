@@ -90,6 +90,29 @@ Full stack, development with live reload:
 docker compose -f compose.yml -f compose.dev.yml up --build
 ```
 
+## Model Components
+
+COMMUTE risk models are operator-supplied and **never committed to GitHub**. Only
+`backend/models/README.md` is tracked; every other file under `backend/models/` is
+gitignored. See [backend/models/README.md](backend/models/README.md) for the layout,
+artifact policy, and licensing expectations.
+
+- Add a component as `backend/models/<model-id>/` (for example
+  `backend/models/my-model/model.pkl`) before building the backend image.
+- `docker build` copies everything present in `backend/models/` to `/app/models` in the
+  image, and providers resolve paths from the `models_dir` setting
+  (`BACKEND_MODELS_DIR`). The development Compose override bind-mounts `./backend:/app`,
+  so the same directory appears at `/app/models` without a rebuild.
+- CI and release builds see only the README placeholder; no job downloads, mounts, or
+  requires model artifacts, so CI and release images are model-free.
+- Share a model-bearing backend image with collaborators via `docker save` /
+  `docker load` or a registry push. Image size grows by the size of
+  `backend/models/`, and artifact licensing is the operator's responsibility. The
+  frontend image is unchanged and never contains model artifacts.
+
+Build and share commands are in
+[backend/README.md](backend/README.md#model-components).
+
 ## Tests
 
 Backend:
