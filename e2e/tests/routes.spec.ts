@@ -34,10 +34,11 @@ test.describe("patient-centric result routes", () => {
       new RegExp(`${profilePath}/routes/treatment-resistance-demo$`)
     );
     await expect(page.getByText("Resolved from the patient record")).toBeVisible();
-    await expect(page.getByText(/PHQ-9/)).toBeVisible();
+    const resolvedInputs = page.getByRole("region", { name: "Resolved patient inputs" });
+    await expect(resolvedInputs.getByText(/PHQ-9/)).toBeVisible();
     // The route's legacy medication/adherence features resolve from explicit
     // resolver defaults, not from a per-route form.
-    await expect(page.getByText(/Sertraline dose/)).toBeVisible();
+    await expect(resolvedInputs.getByText(/Sertraline dose/)).toBeVisible();
     await expect(page.getByRole("slider")).toHaveCount(0);
     // Predictions run automatically; Explain sits below the SHAP output.
     await expect(page.getByRole("button", { name: "Calculate" })).toHaveCount(0);
