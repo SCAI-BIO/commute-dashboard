@@ -19,6 +19,7 @@ from app.main import app
 from app.persistence.database import _reset_database_for_tests, get_session_factory
 from app.persistence.patient_repository import PatientRepository
 from app.predictions.base import RouteDescriptor, RouteNotFoundError
+from app.predictions.commute_ndd_provider import CommuteNddProvider
 from app.predictions.config import (
     PredictionRoutesConfig,
     RouteConfig,
@@ -749,6 +750,7 @@ def test_builtin_demo_route_resolves_patient_inputs_with_explicit_demo_defaults(
     )
     providers = ProviderRegistry()
     providers.register(InProcessDemoProvider())
+    providers.register(CommuteNddProvider())
     registry = PredictionRouteRegistry(config, providers)
 
     date_of_birth = date(1985, 12, 10)

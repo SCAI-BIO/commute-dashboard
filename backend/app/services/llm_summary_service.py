@@ -105,13 +105,16 @@ def build_llm_prompt(
     return json.dumps(prompt_payload, indent=2)
 
 
-def fetch_llm_summary(prompt: str) -> str:
+def fetch_llm_summary(prompt: str, *, system_prompt: str | None = None) -> str:
     settings = get_backend_settings()
-    return create_llm_client(
+    client = create_llm_client(
         url=settings.llm_provider_url,
         model=settings.llm_provider_model,
         secret=settings.llm_provider_key,
-    ).complete(prompt)
+    )
+    if system_prompt is not None:
+        client.system_prompt = system_prompt
+    return client.complete(prompt)
 
 
 def generate_prediction_summary(
@@ -121,3 +124,170 @@ def generate_prediction_summary(
     feature_order: list[str] | None = None,
 ) -> str:
     return fetch_llm_summary(build_llm_prompt(values_dict, probability, shap_vals, feature_order))
+
+
+# ---------------------------------------------------------------------------
+# COMMUTE NDD risk-difference demo prompt
+# ---------------------------------------------------------------------------
+
+COMMUTE_LLM_SYSTEM_PROMPT = (
+    "You explain a synthetic NDD risk-difference demonstration model. "
+    "Use only the supplied JSON payload. This is a demo, not a validated model, "
+    "and the risk difference is model-based rather than a causal estimate. "
+    "Do not mention treatment resistance, depression, antidepressants, or "
+    "treatment plans, and do not invent PMIDs, papers, evidence, or clinical "
+    "claims. Do not give medical advice."
+)
+
+COMMUTE_FEATURE_UNITS = {
+    "age": "years",
+    "months_since_covid": "months",
+    "bmi": "kg/m2",
+    "physical_activity_minutes_per_week": "minutes/week",
+    "alcohol_units_per_week": "units/week",
+    "sleep_hours": "hours",
+}
+
+MAX_COMMUTE_INFLUENTIAL_FEATURES = 5
+
+
+def _format_commute_number(value: Any) -> str:
+    number = float(value)
+    if number.is_integer():
+        return str(int(number))
+    return f"{number:g}"
+
+
+def format_commute_feature_value(feature: Any, value: Any) -> str:
+    """Format one COMMUTE feature value using the route's catalog metadata."""
+
+    if value is None:
+        return "not provided"
+
+    options = getattr(feature, "options", None) or []
+    for option in options:
+        option_value = getattr(option, "value", None)
+        option_label = getattr(option, "label", None)
+        if isinstance(option, dict):
+            option_value = option.get("value")
+            option_label = option.get("label")
+        if option_value == value:
+            return str(option_label)
+
+    unit = getattr(feature, "unit", None) or COMMUTE_FEATURE_UNITS.get(
+        getattr(feature, "id", "")
+    )
+    if isinstance(value, bool):
+        return "Yes" if value else "No"
+    if isinstance(value, (int, float)):
+        formatted = _format_commute_number(value)
+        return f"{formatted} {unit}" if unit else formatted
+    return str(value)
+
+
+def _commute_influential_features(
+    values: dict[str, Any],
+    features: list[Any],
+    shap_entries: list[dict[str, Any]],
+) -> dict[str, list[dict[str, Any]]]:
+    features_by_id = {getattr(feature, "id", ""): feature for feature in features}
+    raising: list[dict[str, Any]] = []
+    lowering: list[dict[str, Any]] = []
+    for entry in shap_entries:
+        feature_id = entry["feature_id"]
+        feature = features_by_id.get(feature_id)
+        difference = float(entry.get("shap_difference", entry.get("shap_value", 0.0)))
+        if difference > 0 and len(raising) < MAX_COMMUTE_INFLUENTIAL_FEATURES:
+            bucket = raising
+        elif difference < 0 and len(lowering) < MAX_COMMUTE_INFLUENTIAL_FEATURES:
+            bucket = lowering
+        else:
+            continue
+        bucket.append(
+            {
+                "feature_id": feature_id,
+                "feature_label": getattr(feature, "label", feature_id),
+                "selected_value": (
+                    format_commute_feature_value(feature, values.get(feature_id))
+                    if feature is not None
+                    else values.get(feature_id)
+                ),
+                "shap_difference": round(difference, 6),
+            }
+        )
+    return {"raising": raising, "lowering": lowering}
+
+
+def build_commute_ndd_llm_prompt(
+    *,
+    values: dict[str, Any],
+    features: list[Any],
+    risk_with_covid: float,
+    risk_without_covid: float,
+    risk_difference: float,
+    label: str,
+    shap_entries: list[dict[str, Any]],
+    is_anomaly: bool,
+) -> str:
+    """Build a grounded prompt for the COMMUTE NDD risk-difference demo."""
+
+    influential = _commute_influential_features(values, features, shap_entries)
+    prompt_payload = {
+        "task": (
+            "Explain, in plain language, the model-derived NDD risk difference "
+            "for this synthetic demo using only the supplied values and "
+            "SHAP differences."
+        ),
+        "demo_model": True,
+        "validated_model": False,
+        "risk_difference_definition": (
+            "risk_with_covid minus risk_without_covid from the same fitted model"
+        ),
+        "counterfactual_definition": (
+            "The same profile with covid_infection_severity=0 and "
+            "months_since_covid=0."
+        ),
+        "risk_with_covid": round(float(risk_with_covid), 4),
+        "risk_without_covid": round(float(risk_without_covid), 4),
+        "risk_difference": round(float(risk_difference), 6),
+        "risk_label": label,
+        "anomaly_flag": bool(is_anomaly),
+        "features_raising_risk": influential["raising"],
+        "features_lowering_risk": influential["lowering"],
+        "rules": [
+            "Use plain language and keep the explanation to 2-4 short sentences.",
+            "Only mention features and values supplied in this payload.",
+            "Explain the SHAP difference as the feature's contribution to the model's risk difference.",
+            "State that this is a synthetic demonstration model, not a validated COMMUTE model.",
+            "State that the risk difference is model-based, not a validated causal estimate.",
+            "Do not mention treatment resistance, depression, antidepressants, or treatment plans.",
+            "Do not invent PMIDs, papers, evidence, clinical guidelines, or clinical claims.",
+            "Do not claim that COVID-19 causes a neurodegenerative disease; describe only what the demo model computes.",
+            "Do not give medical advice.",
+        ],
+    }
+    return json.dumps(prompt_payload, indent=2)
+
+
+def generate_commute_ndd_summary(
+    *,
+    values: dict[str, Any],
+    features: list[Any],
+    risk_with_covid: float,
+    risk_without_covid: float,
+    risk_difference: float,
+    label: str,
+    shap_entries: list[dict[str, Any]],
+    is_anomaly: bool,
+) -> str:
+    prompt = build_commute_ndd_llm_prompt(
+        values=values,
+        features=features,
+        risk_with_covid=risk_with_covid,
+        risk_without_covid=risk_without_covid,
+        risk_difference=risk_difference,
+        label=label,
+        shap_entries=shap_entries,
+        is_anomaly=is_anomaly,
+    )
+    return fetch_llm_summary(prompt, system_prompt=COMMUTE_LLM_SYSTEM_PROMPT)
