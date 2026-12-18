@@ -309,8 +309,22 @@ def test_builtin_route_config_loads() -> None:
     config = load_prediction_routes_config(BACKEND_ROOT / "app" / "defaults" / "prediction_routes.json")
 
     assert config.legacy_route_id == "treatment-resistance-demo"
-    assert [route.id for route in config.routes] == ["treatment-resistance-demo"]
-    assert config.routes[0].provider == "inprocess_demo"
+    assert [route.id for route in config.routes] == [
+        "commute-ndd-demo",
+        "treatment-resistance-demo",
+    ]
+
+    commute_route, legacy_route = config.routes
+    assert commute_route.provider == "commute_ndd"
+    assert commute_route.default is True
+    assert commute_route.discoverable is True
+    assert commute_route.patient_inputs == {}
+    assert commute_route.patient_input_defaults is True
+
+    assert legacy_route.provider == "inprocess_demo"
+    assert legacy_route.default is False
+    assert legacy_route.discoverable is False
+    assert legacy_route.patient_inputs is not None
 
 
 def test_duplicate_route_ids_are_rejected() -> None:

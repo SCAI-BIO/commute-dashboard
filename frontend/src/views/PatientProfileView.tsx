@@ -60,11 +60,12 @@ export function PatientProfileView({
 
   const fieldsApi = usePatientFeatureFields(patient?.id ?? null, routes);
   const fields = fieldsApi.state.status === "ready" ? fieldsApi.state.fields : [];
+  const sexField = fields.find((field) => field.canonicalId === "sex_at_birth");
+  const clinicalFields = fields.filter((field) => field.canonicalId !== "sex_at_birth");
 
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [dateOfBirth, setDateOfBirth] = useState("");
-  const [diagnosis, setDiagnosis] = useState("");
   const [clinicalDrafts, setClinicalDrafts] = useState<Record<string, number>>({});
   const [isSaving, setIsSaving] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -84,7 +85,6 @@ export function PatientProfileView({
     setFirstName(patient.first_name);
     setLastName(patient.last_name);
     setDateOfBirth(patient.clinical_data.date_of_birth);
-    setDiagnosis(patient.clinical_data.diagnosis);
     setClinicalDrafts({});
   }, [patient?.id, patient?.updated_at]);
 
@@ -92,6 +92,20 @@ export function PatientProfileView({
     () => (patient ? baselineClinicalValues(patient, fields) : {}),
     [patient, fields]
   );
+
+  // Route defaults are acceptable without editing every field. Persisting them
+  // on save makes the profile explicit and lets the route resolver use them.
+  const defaultedClinicalValues = useMemo(() => {
+    const values: Record<string, number> = {};
+    for (const field of fields) {
+      if (baseline[field.canonicalId] !== undefined) continue;
+      const value = clinicalDrafts[field.canonicalId] ?? field.default;
+      if (typeof value === "number" && Number.isFinite(value)) {
+        values[field.canonicalId] = value;
+      }
+    }
+    return values;
+  }, [fields, baseline, clinicalDrafts]);
 
   if (state.status === "loading" || state.status === "idle") {
     return <Notice>Loading patient…</Notice>;
@@ -128,14 +142,14 @@ export function PatientProfileView({
   const demographicsChanged =
     firstName !== patient.first_name ||
     lastName !== patient.last_name ||
-    dateOfBirth !== patient.clinical_data.date_of_birth ||
-    diagnosis !== patient.clinical_data.diagnosis;
-  const clinicalChanged = Object.keys(clinicalDrafts).length > 0;
+    dateOfBirth !== patient.clinical_data.date_of_birth;
+  const defaultedFieldCount = Object.keys(defaultedClinicalValues).length;
+  const editedFieldCount = Object.keys(clinicalDrafts).length;
+  const clinicalChanged = editedFieldCount > 0 || defaultedFieldCount > 0;
   const demographicsValid =
     firstName.trim().length > 0 &&
     lastName.trim().length > 0 &&
-    dateOfBirth.length > 0 &&
-    diagnosis.trim().length > 0;
+    dateOfBirth.length > 0;
   const canSave = demographicsValid && (demographicsChanged || clinicalChanged) && !isSaving;
 
   const handleSave = async (event: FormEvent) => {
@@ -144,10 +158,14 @@ export function PatientProfileView({
     const payload: PatientUpdatePayload = {
       first_name: firstName.trim(),
       last_name: lastName.trim(),
-      date_of_birth: dateOfBirth,
-      diagnosis: diagnosis.trim()
+      date_of_birth: dateOfBirth
     };
-    if (clinicalChanged) payload.clinical_features = { ...clinicalDrafts };
+    if (clinicalChanged) {
+      payload.clinical_features = {
+        ...defaultedClinicalValues,
+        ...clinicalDrafts
+      };
+    }
 
     setIsSaving(true);
     setSaveError(null);
@@ -179,6 +197,27 @@ export function PatientProfileView({
   };
 
   const age = ageFromDateOfBirth(patient.clinical_data.date_of_birth);
+
+  const renderEditableFeature = (field: PatientFeatureField) => {
+    const stored = baseline[field.canonicalId];
+    const value = clinicalDrafts[field.canonicalId] ?? stored ?? field.default;
+    return (
+      <div key={field.canonicalId} className="flex flex-col gap-1">
+        <FeatureField
+          feature={{ ...field, id: field.canonicalId }}
+          value={value}
+          onChange={(featureId, next) =>
+            setClinicalDrafts((previous) => ({ ...previous, [featureId]: next }))
+          }
+        />
+        {stored === undefined && clinicalDrafts[field.canonicalId] === undefined && (
+          <span className="text-[11px] text-slate-400 dark:text-slate-500">
+            Using the route default; save to record it on the patient.
+          </span>
+        )}
+      </div>
+    );
+  };
 
   return (
     <div className="max-w-5xl mx-auto py-4 space-y-5">
@@ -226,9 +265,7 @@ export function PatientProfileView({
                 onChange={(event) => setDateOfBirth(event.target.value)}
               />
             </Field>
-            <Field label="Diagnosis">
-              <input className={INPUT_CLASS} value={diagnosis} onChange={(event) => setDiagnosis(event.target.value)} />
-            </Field>
+            {sexField && renderEditableFeature(sexField)}
           </div>
         </Card>
 
@@ -245,37 +282,17 @@ export function PatientProfileView({
             </p>
           ) : (
             <>
-              {fields.length === 0 ? (
+              {clinicalFields.length === 0 ? (
                 <p role="status" className="text-sm text-slate-500 dark:text-slate-400">
                   {routes.length === 0
                     ? "No prediction routes are available, so no clinical fields are declared."
-                    : "None of the enabled routes declares patient input mappings, so there are no additional clinical fields to edit."}
+                    : fields.length === 0
+                      ? "None of the enabled routes declares patient input mappings, so there are no additional clinical fields to edit."
+                      : "All route-declared clinical fields are shown under demographics."}
                 </p>
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                  {fields.map((field) => {
-                    const stored = baseline[field.canonicalId];
-                    const value =
-                      clinicalDrafts[field.canonicalId] ??
-                      stored ??
-                      field.default;
-                    return (
-                      <div key={field.canonicalId} className="flex flex-col gap-1">
-                        <FeatureField
-                          feature={{ ...field, id: field.canonicalId }}
-                          value={value}
-                          onChange={(featureId, next) =>
-                            setClinicalDrafts((previous) => ({ ...previous, [featureId]: next }))
-                          }
-                        />
-                        {stored === undefined && clinicalDrafts[field.canonicalId] === undefined && (
-                          <span className="text-[11px] text-amber-700 dark:text-amber-300">
-                            Not recorded yet; showing the route default until you save a value.
-                          </span>
-                        )}
-                      </div>
-                    );
-                  })}
+                  {clinicalFields.map(renderEditableFeature)}
                 </div>
               )}
 

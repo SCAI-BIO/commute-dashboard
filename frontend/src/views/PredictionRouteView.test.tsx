@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { PatientRouteInputs, PredictionRoute } from "../api";
 import {
+  anomalyBlock,
   cifBlock,
   classificationBlock,
   jsonBlock,
@@ -194,6 +195,58 @@ describe("PredictionRouteView", () => {
 
     expect(await screen.findByText("68.0%")).toBeInTheDocument();
     expect(screen.queryByText("Raw result")).not.toBeInTheDocument();
+  });
+
+  it("surfaces an anomaly next to the patient name with a caution note", async () => {
+    installInputsFetch(riskInputs());
+    const route: PredictionRoute = {
+      ...riskRoute,
+      outputs: [
+        ...(riskRoute.outputs ?? []),
+        { type: "anomaly", id: "anomaly", label: "Anomaly flag", required: true }
+      ]
+    };
+    renderView(
+      route,
+      makeEntry(route, {
+        prediction: makeEnvelope("risk-demo", [classificationBlock, shapBlock, anomalyBlock]),
+        predictionStatus: "success"
+      })
+    );
+
+    await screen.findByText("Resolved from the patient record");
+    expect(screen.getByText("Anomaly detected")).toBeInTheDocument();
+    expect(screen.getByRole("note")).toHaveTextContent(
+      /classified as an outlier in the context of the training dataset/i
+    );
+    // The anomaly is rendered in the header, not as a duplicate output card.
+    expect(screen.queryByText("Anomaly flag")).not.toBeInTheDocument();
+  });
+
+  it("shows a no-anomaly badge without the caution note", async () => {
+    installInputsFetch(riskInputs());
+    const route: PredictionRoute = {
+      ...riskRoute,
+      outputs: [
+        ...(riskRoute.outputs ?? []),
+        { type: "anomaly", id: "anomaly", label: "Anomaly flag", required: true }
+      ]
+    };
+    renderView(
+      route,
+      makeEntry(route, {
+        prediction: makeEnvelope("risk-demo", [
+          classificationBlock,
+          shapBlock,
+          { ...anomalyBlock, value: false }
+        ]),
+        predictionStatus: "success"
+      })
+    );
+
+    await screen.findByText("Resolved from the patient record");
+    expect(screen.getByText("No anomaly")).toBeInTheDocument();
+    expect(screen.queryByRole("note")).not.toBeInTheDocument();
   });
 
   it("uses the JSON fallback for an unknown output type", async () => {

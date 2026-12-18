@@ -19,9 +19,12 @@ test.describe("patients", () => {
     await expect(page.getByRole("heading", { name: "Max Mustermann" })).toBeVisible();
     await expect(page.getByLabel("First name")).toHaveValue("Max");
     await expect(page.getByLabel("Last name")).toHaveValue("Mustermann");
-    // The default route's patient mappings make the clinical profile fields
-    // available without restoring any treatment-plan UI.
-    await expect(page.getByLabel(/PHQ-9/)).toBeVisible();
+    // The default COMMUTE route's patient mappings make the clinical profile
+    // fields available without restoring any treatment-plan UI. Sex at birth
+    // lives in demographics; diagnosis is no longer an editable profile field.
+    await expect(page.getByLabel(/Body mass index/)).toBeVisible();
+    await expect(page.getByLabel(/Sex at birth/)).toBeVisible();
+    await expect(page.getByLabel("Diagnosis")).toHaveCount(0);
     await expect(page.getByText(/treatment plan/i)).toHaveCount(0);
   });
 
@@ -47,13 +50,14 @@ test.describe("patients", () => {
     const erikaPath = new URL(page.url()).pathname;
     expect(erikaPath).not.toBe(maxPath);
 
-    await page
-      .getByRole("navigation", { name: "Prediction routes" })
-      .getByRole("button", { name: "Treatment resistance (demo)" })
+    const routeNav = page.getByRole("navigation", { name: "Prediction routes" });
+    await expect(
+      routeNav.getByRole("button", { name: "Treatment resistance (demo)" })
+    ).toHaveCount(0);
+    await routeNav
+      .getByRole("button", { name: "NDD risk difference (demo)" })
       .click();
 
-    await expect(page).toHaveURL(
-      new RegExp(`${erikaPath}/routes/treatment-resistance-demo$`)
-    );
+    await expect(page).toHaveURL(new RegExp(`${erikaPath}/routes/commute-ndd-demo$`));
   });
 });

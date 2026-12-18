@@ -1,0 +1,624 @@
+from datetime import date
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+
+import pandas as pd
+import pytest
+from fastapi import HTTPException
+from fastapi.testclient import TestClient
+
+import app.predictions.commute_ndd_provider as commute_provider_module
+from app.clients.llm_client import LLMClientError
+from app.defaults.commute_ndd_data import (
+    COMMUTE_FEATURE_COLUMNS,
+    generate_commute_ndd_dataset,
+    synthetic_logit,
+)
+from app.defaults.commute_ndd_model import (
+    get_commute_ndd_model,
+)
+from app.main import app
+from app.predictions.commute_ndd_provider import (
+    DEFAULT_FEATURE_SET,
+    CommuteNddProvider,
+    load_route_feature_set,
+)
+from app.predictions.config import load_prediction_routes_config
+from app.predictions.demo_provider import InProcessDemoProvider
+from app.predictions.providers import ProviderRegistry, _reset_provider_registry_for_tests
+from app.predictions.registry import (
+    PredictionRouteRegistry,
+    _reset_prediction_route_registry_for_tests,
+)
+from app.services import llm_summary_service
+from app.settings import _reset_backend_settings_for_tests
+from app.utils.datetime import age_on_date
+
+
+BACKEND_ROOT = Path(__file__).resolve().parents[1]
+ROUTE_ID = "commute-ndd-demo"
+LEGACY_ROUTE_ID = "treatment-resistance-demo"
+
+TYPICAL_PROFILE: dict[str, Any] = {
+    "age": 50,
+    "sex_at_birth": 0,
+    "covid_infection_severity": 3,
+    "months_since_covid": 12,
+    "diabetes": 0,
+    "hypertension": 0,
+    "cardiovascular_disease": 0,
+    "chronic_kidney_disease": 0,
+    "immunosuppression": 0,
+    "bmi": 25.0,
+    "physical_activity_minutes_per_week": 150,
+    "smoking_status": 0,
+    "alcohol_units_per_week": 0,
+    "diet_quality": 1,
+    "cognitive_activity": 1,
+    "sleep_hours": 7.0,
+}
+
+EXTREME_PROFILE: dict[str, Any] = {
+    "age": 100,
+    "sex_at_birth": 2,
+    "covid_infection_severity": 3,
+    "months_since_covid": 36,
+    "diabetes": 1,
+    "hypertension": 1,
+    "cardiovascular_disease": 1,
+    "chronic_kidney_disease": 1,
+    "immunosuppression": 1,
+    "bmi": 50.0,
+    "physical_activity_minutes_per_week": 0,
+    "smoking_status": 2,
+    "alcohol_units_per_week": 40,
+    "diet_quality": 0,
+    "cognitive_activity": 0,
+    "sleep_hours": 3.0,
+}
+
+
+client = TestClient(app)
+
+
+@pytest.fixture(autouse=True)
+def _reset_route_state(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.delenv("PREDICTION_ROUTES_CONFIG_PATH", raising=False)
+    monkeypatch.delenv("BACKEND_BASIC_AUTH_USERNAME", raising=False)
+    monkeypatch.delenv("BACKEND_BASIC_AUTH_PASSWORD", raising=False)
+    _reset_backend_settings_for_tests()
+    _reset_provider_registry_for_tests()
+    _reset_prediction_route_registry_for_tests()
+    yield
+    _reset_backend_settings_for_tests()
+    _reset_provider_registry_for_tests()
+    _reset_prediction_route_registry_for_tests()
+
+
+@pytest.fixture(scope="module")
+def model():
+    return get_commute_ndd_model(
+        n_samples=300,
+        n_estimators=40,
+        random_state=7,
+        contamination=0.05,
+    )
+
+
+def _builtin_registry() -> PredictionRouteRegistry:
+    config = load_prediction_routes_config(
+        BACKEND_ROOT / "app" / "defaults" / "prediction_routes.json"
+    )
+    providers = ProviderRegistry()
+    providers.register(InProcessDemoProvider())
+    providers.register(CommuteNddProvider())
+    return PredictionRouteRegistry(config, providers)
+
+
+def _route_feature_defaults() -> dict[str, Any]:
+    response = client.get("/api/prediction-routes")
+    assert response.status_code == 200, response.text
+    route = next(route for route in response.json()["routes"] if route["id"] == ROUTE_ID)
+    return {feature["id"]: feature["default"] for feature in route["features"]}
+
+
+def _outputs_by_id(body: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    return {output["id"]: output for output in body["outputs"]}
+
+
+# ---------------------------------------------------------------------------
+# Synthetic data
+# ---------------------------------------------------------------------------
+
+
+def test_generator_is_reproducible_and_has_the_documented_columns() -> None:
+    first_x, first_y = generate_commute_ndd_dataset(n_samples=200, random_state=42)
+    second_x, second_y = generate_commute_ndd_dataset(n_samples=200, random_state=42)
+
+    pd.testing.assert_frame_equal(first_x, second_x)
+    pd.testing.assert_series_equal(first_y, second_y)
+    assert list(first_x.columns) == list(COMMUTE_FEATURE_COLUMNS)
+    assert 0.05 < float(first_y.mean()) < 0.70
+
+
+def test_generator_values_stay_inside_the_documented_ranges() -> None:
+    features, _ = generate_commute_ndd_dataset(n_samples=400, random_state=3)
+
+    assert features["age"].between(18, 100).all()
+    assert set(features["sex_at_birth"]).issubset({0, 1, 2})
+    assert set(features["covid_infection_severity"]).issubset({0, 1, 2, 3})
+    assert features["months_since_covid"].between(0, 36).all()
+    assert (features.loc[features["covid_infection_severity"] == 0, "months_since_covid"] == 0).all()
+    for column in (
+        "diabetes",
+        "hypertension",
+        "cardiovascular_disease",
+        "chronic_kidney_disease",
+        "immunosuppression",
+    ):
+        assert set(features[column]).issubset({0, 1})
+    assert features["bmi"].between(15, 50).all()
+    assert features["physical_activity_minutes_per_week"].between(0, 600).all()
+    assert set(features["smoking_status"]).issubset({0, 1, 2})
+    assert features["alcohol_units_per_week"].between(0, 40).all()
+    assert set(features["diet_quality"]).issubset({0, 1, 2})
+    assert set(features["cognitive_activity"]).issubset({0, 1, 2})
+    assert features["sleep_hours"].between(3, 12).all()
+
+
+def test_documented_logit_effects_have_plausible_directions() -> None:
+    baseline = pd.DataFrame([TYPICAL_PROFILE], columns=list(COMMUTE_FEATURE_COLUMNS))
+    baseline_logit = float(synthetic_logit(baseline)[0])
+
+    higher_covid = {**TYPICAL_PROFILE, "covid_infection_severity": 3, "months_since_covid": 24}
+    higher_activity = {**TYPICAL_PROFILE, "physical_activity_minutes_per_week": 600}
+    better_diet = {**TYPICAL_PROFILE, "diet_quality": 2}
+    poorer_sleep = {**TYPICAL_PROFILE, "sleep_hours": 3.0}
+
+    def logit(profile: dict[str, Any]) -> float:
+        frame = pd.DataFrame([profile], columns=list(COMMUTE_FEATURE_COLUMNS))
+        return float(synthetic_logit(frame)[0])
+
+    assert logit(higher_covid) > baseline_logit
+    assert logit(higher_activity) < baseline_logit
+    assert logit(better_diet) < baseline_logit
+    assert logit(poorer_sleep) > baseline_logit
+
+
+# ---------------------------------------------------------------------------
+# In-process model
+# ---------------------------------------------------------------------------
+
+
+def test_model_probabilities_are_bounded_and_risk_difference_is_consistent(model) -> None:
+    risk = model.risk_difference(TYPICAL_PROFILE)
+
+    assert 0.0 <= risk["risk_with_covid"] <= 1.0
+    assert 0.0 <= risk["risk_without_covid"] <= 1.0
+    assert risk["risk_difference"] == pytest.approx(
+        risk["risk_with_covid"] - risk["risk_without_covid"]
+    )
+    assert risk["risk_difference"] > 0
+    assert model.feature_cols == list(COMMUTE_FEATURE_COLUMNS)
+
+
+def test_counterfactual_prediction_zeroes_only_the_covid_features(model) -> None:
+    expected = model.predict_proba(
+        {
+            **TYPICAL_PROFILE,
+            "covid_infection_severity": 0,
+            "months_since_covid": 0,
+        }
+    )
+
+    assert model.predict_counterfactual(TYPICAL_PROFILE) == pytest.approx(expected)
+    counterfactual = model.counterfactual_features(TYPICAL_PROFILE)
+    assert counterfactual["covid_infection_severity"] == 0
+    assert counterfactual["months_since_covid"] == 0
+    assert counterfactual["age"] == TYPICAL_PROFILE["age"]
+
+
+def test_shap_difference_matches_the_risk_difference_and_is_additive(model) -> None:
+    shap_with_covid = model.get_shap_values(TYPICAL_PROFILE)
+    counterfactual = model.counterfactual_features(TYPICAL_PROFILE)
+    shap_without_covid = model.get_shap_values(counterfactual)
+    difference = shap_with_covid - shap_without_covid
+
+    assert difference.shape == (len(COMMUTE_FEATURE_COLUMNS),)
+    risk_difference = model.risk_difference(TYPICAL_PROFILE)["risk_difference"]
+    assert float(difference.sum()) == pytest.approx(
+        risk_difference,
+        abs=model.shap_sum_tolerance,
+    )
+
+
+def test_anomaly_detector_flags_the_extreme_profile_only(model) -> None:
+    assert model.is_anomaly(TYPICAL_PROFILE) is False
+    assert model.is_anomaly(EXTREME_PROFILE) is True
+
+
+def test_model_metadata_marks_the_demo_as_unvalidated(model) -> None:
+    metadata = model.metadata()
+
+    assert metadata["demo"] is True
+    assert metadata["validated"] is False
+    assert metadata["synthetic"] is True
+    assert metadata["feature_order"] == list(COMMUTE_FEATURE_COLUMNS)
+    assert metadata["anomaly_detector"] == "IsolationForest"
+    assert metadata["counterfactual"]["values"] == {
+        "covid_infection_severity": 0,
+        "months_since_covid": 0,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Route-scoped catalog and configuration
+# ---------------------------------------------------------------------------
+
+
+def test_route_scoped_feature_set_uses_commute_categories() -> None:
+    features = load_route_feature_set(DEFAULT_FEATURE_SET)
+
+    assert [feature.id for feature in features] == list(COMMUTE_FEATURE_COLUMNS)
+    assert {feature.category for feature in features} == {
+        "demographics",
+        "covid",
+        "comorbidities",
+        "lifestyle",
+    }
+    assert all(feature.required for feature in features)
+
+
+def test_builtin_configuration_selects_the_commute_demo_as_default_first_route() -> None:
+    registry = _builtin_registry()
+    discovery = registry.discovery()
+
+    assert registry.default_route_id == ROUTE_ID
+    assert [route["id"] for route in discovery["routes"]] == [ROUTE_ID]
+    assert discovery["routes"][0]["default"] is True
+    assert discovery["routes"][0]["provider"] == "commute_ndd"
+    assert LEGACY_ROUTE_ID not in {route["id"] for route in discovery["routes"]}
+
+
+def test_provider_rejects_unknown_feature_sets_and_config_keys() -> None:
+    provider = CommuteNddProvider()
+
+    with pytest.raises(Exception, match="feature_set"):
+        provider.validate_config({"feature_set": "../features.json"})
+    with pytest.raises(Exception, match="unknown config keys"):
+        provider.validate_config({"unexpected": True})
+
+
+def test_configuration_can_register_another_route_without_code_changes() -> None:
+    config = load_prediction_routes_config(
+        BACKEND_ROOT / "app" / "defaults" / "prediction_routes.json"
+    )
+    config.routes.append(
+        config.routes[0].model_copy(
+            update={
+                "id": "commute-ndd-alt",
+                "label": "Alternative NDD demo route",
+                "default": False,
+            }
+        )
+    )
+    providers = ProviderRegistry()
+    providers.register(InProcessDemoProvider())
+    providers.register(CommuteNddProvider())
+
+    registry = PredictionRouteRegistry(config, providers)
+
+    assert registry.default_route_id == ROUTE_ID
+    assert [route["id"] for route in registry.discovery()["routes"]] == [
+        ROUTE_ID,
+        "commute-ndd-alt",
+    ]
+
+
+# ---------------------------------------------------------------------------
+# Discovery and HTTP envelopes
+# ---------------------------------------------------------------------------
+
+
+def test_discovery_lists_the_commute_route_with_features_outputs_and_endpoints() -> None:
+    response = client.get("/api/prediction-routes")
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["default_route_id"] == ROUTE_ID
+    assert [route["id"] for route in body["routes"]] == [ROUTE_ID]
+
+    route = body["routes"][0]
+    assert route["label"] == "NDD risk difference (demo)"
+    assert route["default"] is True
+    assert route["supports_explain"] is True
+    assert route["endpoints"]["predict"] == f"/api/prediction-routes/{ROUTE_ID}/predict"
+    assert route["endpoints"]["explain"] == f"/api/prediction-routes/{ROUTE_ID}/explain"
+    assert [feature["id"] for feature in route["features"]] == list(COMMUTE_FEATURE_COLUMNS)
+    assert {output["type"] for output in route["outputs"]} == {
+        "classification",
+        "shap",
+        "anomaly",
+        "text_explanation",
+    }
+    assert "demo" in route["description"].lower()
+
+
+def test_predict_returns_classification_shap_and_anomaly_without_explanation() -> None:
+    response = client.post(
+        f"/api/prediction-routes/{ROUTE_ID}/predict",
+        json={"features": TYPICAL_PROFILE},
+    )
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["route_id"] == ROUTE_ID
+    assert body["features"] == TYPICAL_PROFILE
+    assert body["model"]["demo"] is True
+    assert body["model"]["validated"] is False
+    assert "demo" in body["disclaimer"].lower()
+
+    outputs = _outputs_by_id(body)
+    assert set(outputs) == {"risk_difference", "shap", "anomaly"}
+
+    classification = outputs["risk_difference"]["value"]
+    for field in (
+        "score",
+        "label",
+        "risk_with_covid",
+        "risk_without_covid",
+        "risk_difference",
+        "direction",
+        "counterfactual",
+        "thresholds",
+    ):
+        assert field in classification
+    assert classification["label"] == "Increased risk"
+    assert classification["direction"] == "increased"
+    assert classification["risk_difference"] == pytest.approx(
+        classification["risk_with_covid"] - classification["risk_without_covid"],
+        abs=1e-6,
+    )
+    assert classification["thresholds"] == {
+        "increased_above": 0.005,
+        "decreased_below": -0.005,
+    }
+
+    shap_entries = outputs["shap"]["value"]
+    assert len(shap_entries) == len(COMMUTE_FEATURE_COLUMNS)
+    assert [entry["abs_shap_value"] for entry in shap_entries] == sorted(
+        [entry["abs_shap_value"] for entry in shap_entries],
+        reverse=True,
+    )
+    assert {
+        entry["feature_id"]
+        for entry in shap_entries
+        if entry["is_counterfactual_contrast"]
+    } == {"covid_infection_severity", "months_since_covid"}
+    assert sum(entry["shap_difference"] for entry in shap_entries) == pytest.approx(
+        classification["risk_difference"],
+        abs=1e-4,
+    )
+
+    anomaly = outputs["anomaly"]
+    assert isinstance(anomaly["value"], bool)
+    assert anomaly["metadata"]["answer"] in {"yes", "no"}
+
+
+def test_explain_adds_the_text_explanation(monkeypatch: pytest.MonkeyPatch) -> None:
+    def fake_explanation(**_kwargs: Any) -> str:
+        return "Synthetic demo explanation grounded in the supplied risk difference."
+
+    monkeypatch.setattr(
+        llm_summary_service,
+        "generate_commute_ndd_summary",
+        fake_explanation,
+    )
+
+    response = client.post(
+        f"/api/prediction-routes/{ROUTE_ID}/explain",
+        json={"features": TYPICAL_PROFILE},
+    )
+
+    assert response.status_code == 200, response.text
+    outputs = _outputs_by_id(response.json())
+    assert outputs["explanation"]["type"] == "text_explanation"
+    assert outputs["explanation"]["value"] == (
+        "Synthetic demo explanation grounded in the supplied risk difference."
+    )
+
+
+def test_explain_returns_502_when_the_llm_is_unavailable_but_predict_still_works(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def unavailable(**_kwargs: Any) -> str:
+        raise LLMClientError("Prediction explanation unavailable: upstream LLM HTTP 500.")
+
+    monkeypatch.setattr(llm_summary_service, "generate_commute_ndd_summary", unavailable)
+
+    explain = client.post(
+        f"/api/prediction-routes/{ROUTE_ID}/explain",
+        json={"features": TYPICAL_PROFILE},
+    )
+    predict = client.post(
+        f"/api/prediction-routes/{ROUTE_ID}/predict",
+        json={"features": TYPICAL_PROFILE},
+    )
+
+    assert explain.status_code == 502
+    assert "Prediction explanation unavailable" in explain.json()["detail"]
+    assert predict.status_code == 200
+
+
+def test_explain_keeps_the_existing_daily_cap_behavior(monkeypatch: pytest.MonkeyPatch) -> None:
+    def cap_reached() -> None:
+        raise HTTPException(status_code=503, detail="Daily demo budget reached.")
+
+    monkeypatch.setattr(commute_provider_module, "_check_global_cap", cap_reached)
+
+    response = client.post(
+        f"/api/prediction-routes/{ROUTE_ID}/explain",
+        json={"features": TYPICAL_PROFILE},
+    )
+
+    assert response.status_code == 503
+    assert "Daily demo budget" in response.json()["detail"]
+
+
+@pytest.mark.parametrize(
+    ("features", "message"),
+    [
+        ({"not_a_feature": 1}, "Unknown features provided"),
+        ({"age": 101}, "must be between"),
+        ({"sex_at_birth": 9}, "invalid categorical"),
+    ],
+)
+def test_predict_rejects_invalid_feature_values(
+    features: dict[str, Any],
+    message: str,
+) -> None:
+    payload = {**_route_feature_defaults(), **features}
+
+    response = client.post(
+        f"/api/prediction-routes/{ROUTE_ID}/predict",
+        json={"features": payload},
+    )
+
+    assert response.status_code == 400
+    assert message in response.json()["detail"]
+    if features == {"not_a_feature": 1}:
+        assert "not_a_feature" in response.json()["detail"]
+
+
+def test_predict_rejects_missing_features_naming_them() -> None:
+    payload = _route_feature_defaults()
+    payload.pop("covid_infection_severity")
+
+    response = client.post(
+        f"/api/prediction-routes/{ROUTE_ID}/predict",
+        json={"features": payload},
+    )
+
+    assert response.status_code == 400
+    assert "Missing required features" in response.json()["detail"]
+    assert "covid_infection_severity" in response.json()["detail"]
+
+
+# ---------------------------------------------------------------------------
+# Patient input bridge and legacy endpoints
+# ---------------------------------------------------------------------------
+
+
+def test_commute_route_resolves_patient_inputs_from_the_canonical_catalog() -> None:
+    registry = _builtin_registry()
+    date_of_birth = date(1985, 12, 10)
+    patient = SimpleNamespace(
+        id="commute-patient",
+        clinical_data=SimpleNamespace(
+            date_of_birth=date_of_birth,
+            diagnosis="F33.1",
+            clinical_features={
+                "sex_at_birth": 1,
+                "covid_infection_severity": 3,
+                "months_since_covid": 12,
+                "diabetes": 1,
+                "hypertension": 0,
+                "cardiovascular_disease": 0,
+                "chronic_kidney_disease": 0,
+                "immunosuppression": 0,
+                "bmi": 27.5,
+                "physical_activity_minutes_per_week": 120,
+                "smoking_status": 1,
+                "alcohol_units_per_week": 4,
+                "diet_quality": 2,
+                "cognitive_activity": 1,
+                "sleep_hours": 7.5,
+            },
+        ),
+    )
+
+    resolution = registry.resolve_patient_inputs(ROUTE_ID, patient)
+
+    assert resolution.missing == []
+    assert set(resolution.values) == set(COMMUTE_FEATURE_COLUMNS)
+    assert resolution.values["age"] == age_on_date(date_of_birth)
+    assert resolution.values["sex_at_birth"] == 1
+    assert resolution.values["covid_infection_severity"] == 3
+    assert resolution.sources["age"] == {
+        "kind": "derived",
+        "from": "date_of_birth",
+        "transform": "age",
+    }
+    assert resolution.sources["sex_at_birth"] == {
+        "kind": "patient_feature",
+        "id": "sex_at_birth",
+    }
+    assert "sertraline_mg" not in resolution.values
+    assert "adherence_pct" not in resolution.values
+
+
+def test_commute_route_uses_route_defaults_for_unrecorded_patient_values() -> None:
+    registry = _builtin_registry()
+    date_of_birth = date(1985, 12, 10)
+    patient = SimpleNamespace(
+        id="commute-defaults-patient",
+        clinical_data=SimpleNamespace(
+            date_of_birth=date_of_birth,
+            diagnosis="F33.1",
+            clinical_features={"sex_at_birth": 1, "covid_infection_severity": 3},
+        ),
+    )
+
+    resolution = registry.resolve_patient_inputs(ROUTE_ID, patient)
+
+    assert resolution.missing == []
+    assert set(resolution.values) == set(COMMUTE_FEATURE_COLUMNS)
+    assert resolution.values["age"] == age_on_date(date_of_birth)
+    assert resolution.values["covid_infection_severity"] == 3
+    assert resolution.values["months_since_covid"] == 0
+    assert resolution.values["bmi"] == 25
+    assert resolution.sources["months_since_covid"] == {
+        "kind": "patient_feature",
+        "id": "months_since_covid",
+        "default_applied": True,
+        "value": 0,
+    }
+    assert resolution.sources["bmi"] == {
+        "kind": "patient_feature",
+        "id": "bmi",
+        "default_applied": True,
+        "value": 25,
+    }
+    assert resolution.sources["sex_at_birth"] == {
+        "kind": "patient_feature",
+        "id": "sex_at_birth",
+    }
+
+
+def test_legacy_route_stays_pinned_and_hidden_from_discovery() -> None:
+    registry = _builtin_registry()
+
+    legacy = registry.get(LEGACY_ROUTE_ID)
+    assert legacy.config.discoverable is False
+    assert legacy.config.default is False
+    assert registry.legacy_route() is not None
+    assert registry.legacy_route().config.id == LEGACY_ROUTE_ID
+
+    discovery_ids = {route["id"] for route in registry.discovery()["routes"]}
+    assert LEGACY_ROUTE_ID not in discovery_ids
+
+    features = registry.legacy_response("features")
+    assert features["model_feature_order"][0] == "age"
+
+
+def test_legacy_patient_input_mapping_is_unchanged() -> None:
+    config = load_prediction_routes_config(
+        BACKEND_ROOT / "app" / "defaults" / "prediction_routes.json"
+    )
+    legacy = next(route for route in config.routes if route.id == LEGACY_ROUTE_ID)
+
+    assert legacy.patient_inputs is not None
+    assert legacy.patient_inputs["sertraline_mg"].kind == "default"
+    assert legacy.patient_inputs["sertraline_mg"].value == 100
+    assert legacy.patient_inputs["adherence_pct"].value == 80

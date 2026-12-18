@@ -22,6 +22,17 @@ export function asStringArray(value: unknown): string[] {
     : [];
 }
 
+/** Extract an explicit anomaly boolean from the common value shapes. */
+export function anomalyDetected(value: unknown): boolean | null {
+  if (typeof value === "boolean") return value;
+  const record = asRecord(value);
+  if (!record) return null;
+  for (const key of ["anomaly", "is_anomaly", "detected", "value"]) {
+    if (typeof record[key] === "boolean") return record[key] as boolean;
+  }
+  return null;
+}
+
 export function asNumberArray(value: unknown): number[] | null {
   if (!Array.isArray(value)) return null;
   const numbers: number[] = [];

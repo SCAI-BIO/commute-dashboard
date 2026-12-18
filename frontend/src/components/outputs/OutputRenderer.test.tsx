@@ -6,6 +6,7 @@ import {
   anomalyBlock,
   cifBlock,
   classificationBlock,
+  commuteShapBlock,
   counterfactualCifBlock,
   embeddingBlock,
   explanationBlock,
@@ -13,6 +14,7 @@ import {
   iteScalarBlock,
   jsonBlock,
   regressionBlock,
+  riskDifferenceBlock,
   scoreBlock,
   shapBlock,
   tableBlock
@@ -31,6 +33,17 @@ describe("output renderers", () => {
     expect(screen.getByText("68.0%")).toBeInTheDocument();
     expect(screen.getByText("Confidence level")).toBeInTheDocument();
     expect(screen.getByText("95%")).toBeInTheDocument();
+  });
+
+  it("renders a risk difference against the not-exposed baseline without a risk gauge", () => {
+    renderBlock(riskDifferenceBlock);
+    expect(screen.getByText("Estimated NDD risk difference")).toBeInTheDocument();
+    expect(screen.getByText("+12.0 pp")).toBeInTheDocument();
+    expect(screen.getByText("Not exposed (baseline)")).toBeInTheDocument();
+    expect(screen.getByText("20.0%")).toBeInTheDocument();
+    expect(screen.getByText("With reported COVID-19")).toBeInTheDocument();
+    expect(screen.getByText("32.0%")).toBeInTheDocument();
+    expect(screen.getByText("Increased risk")).toBeInTheDocument();
   });
 
   it("renders regression value, unit, and interval", () => {
@@ -52,6 +65,18 @@ describe("output renderers", () => {
     expect(screen.getByText("+0.30")).toBeInTheDocument();
     expect(screen.getByText("Dose")).toBeInTheDocument();
     expect(screen.getByText("-0.20")).toBeInTheDocument();
+  });
+
+  it("separates counterfactual contrast features from clinical SHAP factors", () => {
+    renderBlock(commuteShapBlock);
+    expect(screen.getByText("Clinical factors (factual risk)")).toBeInTheDocument();
+    expect(screen.getByText("Body mass index")).toBeInTheDocument();
+    expect(screen.getByText("Counterfactual contrast")).toBeInTheDocument();
+    expect(screen.getByText("Reported COVID-19 infection severity")).toBeInTheDocument();
+    expect(screen.getByText("Months since COVID-19")).toBeInTheDocument();
+    expect(
+      screen.getByText(/not treated as an independent predictor/i)
+    ).toBeInTheDocument();
   });
 
   it("renders a text explanation as markdown", () => {

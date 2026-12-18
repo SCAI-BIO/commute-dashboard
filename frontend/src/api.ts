@@ -76,11 +76,13 @@ export type PatientUpdatePayload = {
 
 /** Where one route feature comes from in the canonical patient record. */
 export type PatientInputSource = {
-  kind: "patient_feature" | "derived" | "default" | "provider_resolver";
+  kind: "patient_feature" | "derived" | "default" | "route_default" | "provider_resolver";
   id?: string;
   from?: string;
   transform?: string;
   value?: unknown;
+  /** True when a route default filled an unrecorded patient value. */
+  default_applied?: boolean;
 };
 
 export type MissingPatientInput = {

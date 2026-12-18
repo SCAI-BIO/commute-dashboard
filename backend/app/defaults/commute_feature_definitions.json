@@ -1,0 +1,206 @@
+{
+  "route_id": "commute-ndd-demo",
+  "description": "Route-scoped feature catalog for the synthetic COMMUTE NDD risk-difference demo. It is independent of the legacy global feature catalog and model_feature_order.",
+  "features": [
+    {
+      "id": "age",
+      "label": "Age (years)",
+      "dtype": "numeric",
+      "default": 50,
+      "category": "demographics",
+      "min": 18,
+      "max": 100,
+      "step": 1,
+      "widget": "number",
+      "unit": "years"
+    },
+    {
+      "id": "sex_at_birth",
+      "label": "Sex at birth",
+      "dtype": "categorical",
+      "default": 0,
+      "category": "demographics",
+      "widget": "select",
+      "options": [
+        { "label": "Male", "value": 0 },
+        { "label": "Female", "value": 1 },
+        { "label": "Other", "value": 2 }
+      ]
+    },
+    {
+      "id": "covid_infection_severity",
+      "label": "Reported COVID-19 infection severity",
+      "dtype": "categorical",
+      "default": 0,
+      "category": "covid",
+      "widget": "select",
+      "help": "The counterfactual comparison sets this to 0 (none).",
+      "options": [
+        { "label": "None", "value": 0 },
+        { "label": "Mild", "value": 1 },
+        { "label": "Moderate", "value": 2 },
+        { "label": "Severe / hospitalized", "value": 3 }
+      ]
+    },
+    {
+      "id": "months_since_covid",
+      "label": "Months since COVID-19 infection",
+      "dtype": "numeric",
+      "default": 0,
+      "category": "covid",
+      "min": 0,
+      "max": 36,
+      "step": 1,
+      "widget": "number",
+      "unit": "months",
+      "help": "The counterfactual comparison sets this to 0."
+    },
+    {
+      "id": "diabetes",
+      "label": "Diabetes",
+      "dtype": "categorical",
+      "default": 0,
+      "category": "comorbidities",
+      "widget": "select",
+      "options": [
+        { "label": "No", "value": 0 },
+        { "label": "Yes", "value": 1 }
+      ]
+    },
+    {
+      "id": "hypertension",
+      "label": "Hypertension",
+      "dtype": "categorical",
+      "default": 0,
+      "category": "comorbidities",
+      "widget": "select",
+      "options": [
+        { "label": "No", "value": 0 },
+        { "label": "Yes", "value": 1 }
+      ]
+    },
+    {
+      "id": "cardiovascular_disease",
+      "label": "Cardiovascular disease",
+      "dtype": "categorical",
+      "default": 0,
+      "category": "comorbidities",
+      "widget": "select",
+      "options": [
+        { "label": "No", "value": 0 },
+        { "label": "Yes", "value": 1 }
+      ]
+    },
+    {
+      "id": "chronic_kidney_disease",
+      "label": "Chronic kidney disease",
+      "dtype": "categorical",
+      "default": 0,
+      "category": "comorbidities",
+      "widget": "select",
+      "options": [
+        { "label": "No", "value": 0 },
+        { "label": "Yes", "value": 1 }
+      ]
+    },
+    {
+      "id": "immunosuppression",
+      "label": "Immunosuppression",
+      "dtype": "categorical",
+      "default": 0,
+      "category": "comorbidities",
+      "widget": "select",
+      "options": [
+        { "label": "No", "value": 0 },
+        { "label": "Yes", "value": 1 }
+      ]
+    },
+    {
+      "id": "bmi",
+      "label": "Body mass index",
+      "dtype": "numeric",
+      "default": 25,
+      "category": "lifestyle",
+      "min": 15,
+      "max": 50,
+      "step": 0.1,
+      "widget": "number",
+      "unit": "kg/m2"
+    },
+    {
+      "id": "physical_activity_minutes_per_week",
+      "label": "Physical activity (minutes/week)",
+      "dtype": "numeric",
+      "default": 150,
+      "category": "lifestyle",
+      "min": 0,
+      "max": 600,
+      "step": 10,
+      "widget": "number",
+      "unit": "minutes/week"
+    },
+    {
+      "id": "smoking_status",
+      "label": "Smoking status",
+      "dtype": "categorical",
+      "default": 0,
+      "category": "lifestyle",
+      "widget": "select",
+      "options": [
+        { "label": "Never", "value": 0 },
+        { "label": "Former", "value": 1 },
+        { "label": "Current", "value": 2 }
+      ]
+    },
+    {
+      "id": "alcohol_units_per_week",
+      "label": "Alcohol consumption (units/week)",
+      "dtype": "numeric",
+      "default": 0,
+      "category": "lifestyle",
+      "min": 0,
+      "max": 40,
+      "step": 1,
+      "widget": "number",
+      "unit": "units/week"
+    },
+    {
+      "id": "diet_quality",
+      "label": "Diet quality",
+      "dtype": "categorical",
+      "default": 1,
+      "category": "lifestyle",
+      "widget": "select",
+      "options": [
+        { "label": "Poor", "value": 0 },
+        { "label": "Average", "value": 1 },
+        { "label": "Good", "value": 2 }
+      ]
+    },
+    {
+      "id": "cognitive_activity",
+      "label": "Cognitive activity",
+      "dtype": "categorical",
+      "default": 1,
+      "category": "lifestyle",
+      "widget": "select",
+      "options": [
+        { "label": "Low", "value": 0 },
+        { "label": "Moderate", "value": 1 },
+        { "label": "High", "value": 2 }
+      ]
+    },
+    {
+      "id": "sleep_hours",
+      "label": "Sleep duration",
+      "dtype": "numeric",
+      "default": 7,
+      "category": "lifestyle",
+      "min": 3,
+      "max": 12,
+      "step": 0.1,
+      "widget": "number",
+      "unit": "hours"
+    }
+  ]
+}
