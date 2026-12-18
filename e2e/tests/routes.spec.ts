@@ -22,7 +22,7 @@ test.describe("patient-centric result routes", () => {
     await expect(page.getByRole("heading", { name: "Patients" })).toBeVisible();
   });
 
-  test("opens a discovered route for the selected patient and handles a route without patient mappings", async ({ page }) => {
+  test("opens the default route for the selected patient, resolves inputs, and generates demo output", async ({ page }) => {
     const profilePath = await openPatientProfile(page, "Max Mustermann");
 
     await page
@@ -33,10 +33,19 @@ test.describe("patient-centric result routes", () => {
     await expect(page).toHaveURL(
       new RegExp(`${profilePath}/routes/treatment-resistance-demo$`)
     );
-    await expect(page.getByText("This route does not declare patient inputs.")).toBeVisible();
-    // No per-route form fallback and no calculate action for this route.
-    await expect(page.getByRole("button", { name: "Calculate" })).toHaveCount(0);
+    await expect(page.getByText("Resolved from the patient record")).toBeVisible();
+    await expect(page.getByText(/PHQ-9/)).toBeVisible();
+    // The route's legacy medication/adherence features resolve from explicit
+    // network defaults, not from a per-route form.
+    await expect(page.getByText(/Sertraline dose/)).toBeVisible();
     await expect(page.getByRole("slider")).toHaveCount(0);
+
+    const calculate = page.getByRole("button", { name: "Calculate" });
+    await expect(calculate).toBeEnabled();
+    await calculate.click();
+
+    await expect(page.getByText("Feature contributions")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Explain" })).toBeVisible();
   });
 
   test("legacy result paths re-enter the selected patient's route flow", async ({ page }) => {

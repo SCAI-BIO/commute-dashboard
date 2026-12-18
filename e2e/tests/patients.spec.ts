@@ -19,6 +19,9 @@ test.describe("patients", () => {
     await expect(page.getByRole("heading", { name: "Max Mustermann" })).toBeVisible();
     await expect(page.getByLabel("First name")).toHaveValue("Max");
     await expect(page.getByLabel("Last name")).toHaveValue("Mustermann");
+    // The default route's patient mappings make the clinical profile fields
+    // available without restoring any treatment-plan UI.
+    await expect(page.getByLabel(/PHQ-9/)).toBeVisible();
     await expect(page.getByText(/treatment plan/i)).toHaveCount(0);
   });
 
