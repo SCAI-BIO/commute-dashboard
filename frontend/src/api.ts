@@ -22,6 +22,7 @@ export type FeatureSchema = {
   label: string;
   dtype: "numeric" | "categorical";
   default: number;
+  required?: boolean;
   category?: string;
   min?: number;
   max?: number;
@@ -31,6 +32,70 @@ export type FeatureSchema = {
   widget?: FeatureWidget;
   unit?: string;
   help?: string;
+};
+
+/** A patient record from `GET /api/patients`. */
+export type PatientClinicalData = {
+  date_of_birth: string; // "YYYY-MM-DD"
+  diagnosis: string;
+  clinical_features: Record<string, unknown>;
+  genetics: Record<string, unknown>;
+  proteomics: Record<string, unknown>;
+};
+
+export type PatientRecord = {
+  id: string;
+  clinician_id: string;
+  first_name: string;
+  last_name: string;
+  clinical_data: PatientClinicalData;
+  created_at: string;
+  updated_at: string;
+};
+
+export type PatientCreatePayload = {
+  first_name: string;
+  last_name: string;
+  clinical_data: {
+    date_of_birth: string;
+    diagnosis: string;
+    clinical_features?: Record<string, unknown>;
+    genetics?: Record<string, unknown>;
+    proteomics?: Record<string, unknown>;
+  };
+};
+
+/** Partial update; `clinical_features` is merged by the backend. */
+export type PatientUpdatePayload = {
+  first_name?: string;
+  last_name?: string;
+  date_of_birth?: string;
+  diagnosis?: string;
+  clinical_features?: Record<string, unknown>;
+};
+
+/** Where one route feature comes from in the canonical patient record. */
+export type PatientInputSource = {
+  kind: "patient_feature" | "derived" | "default" | "provider_resolver";
+  id?: string;
+  from?: string;
+  transform?: string;
+  value?: unknown;
+};
+
+export type MissingPatientInput = {
+  feature_id: string;
+  label: string;
+  required: boolean;
+};
+
+/** Response from `GET /api/patients/{patient_id}/routes/{route_id}/inputs`. */
+export type PatientRouteInputs = {
+  route_id: string;
+  patient_id: string;
+  values: Record<string, unknown>;
+  missing: MissingPatientInput[];
+  sources: Record<string, PatientInputSource>;
 };
 
 /** The closed v1 output-type registry, plus room for unknown future types. */
@@ -113,6 +178,53 @@ export function fetchPredictionRoutes(): Promise<PredictionRoutesResponse> {
   return requestJson<PredictionRoutesResponse>("/api/prediction-routes");
 }
 
+/** Patient CRUD. Treatment plans are deliberately absent from this client. */
+export function fetchPatients(): Promise<PatientRecord[]> {
+  return requestJson<PatientRecord[]>("/api/patients");
+}
+
+export function fetchPatient(patientId: string): Promise<PatientRecord> {
+  return requestJson<PatientRecord>(`/api/patients/${encodeURIComponent(patientId)}`);
+}
+
+export function createPatient(payload: PatientCreatePayload): Promise<PatientRecord> {
+  return requestJson<PatientRecord>("/api/patients", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload)
+  });
+}
+
+export function updatePatient(
+  patientId: string,
+  payload: PatientUpdatePayload
+): Promise<PatientRecord> {
+  return requestJson<PatientRecord>(`/api/patients/${encodeURIComponent(patientId)}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload)
+  });
+}
+
+export function deletePatient(patientId: string): Promise<void> {
+  return requestNoContent(`/api/patients/${encodeURIComponent(patientId)}`, {
+    method: "DELETE"
+  });
+}
+
+/**
+ * Resolve one route's model-facing inputs from the selected patient. This is a
+ * read-only backend resolver: the browser never maps patient fields itself.
+ */
+export function fetchPatientRouteInputs(
+  patientId: string,
+  routeId: string
+): Promise<PatientRouteInputs> {
+  return requestJson<PatientRouteInputs>(
+    `/api/patients/${encodeURIComponent(patientId)}/routes/${encodeURIComponent(routeId)}/inputs`
+  );
+}
+
 export function predictRoute(
   route: PredictionRoute,
   features: Record<string, number>
@@ -151,7 +263,18 @@ function getAuthHeaders(init?: RequestInit): Headers {
   return headers;
 }
 
-async function buildError(response: Response): Promise<Error> {
+/** Backend error carrying the HTTP status, so callers can branch on 404. */
+export class ApiError extends Error {
+  readonly status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+  }
+}
+
+async function buildError(response: Response): Promise<ApiError> {
   let detail: string | undefined;
   try {
     const body = (await response.json()) as { detail?: string };
@@ -161,14 +284,19 @@ async function buildError(response: Response): Promise<Error> {
   }
 
   if (response.status === 503 && detail) {
-    return new Error(detail);
+    return new ApiError(detail, response.status);
   }
 
-  return new Error(
+  return new ApiError(
     detail
       ? `Backend API error (${response.status}): ${detail}`
-      : `Backend API request failed with status ${response.status}`
+      : `Backend API request failed with status ${response.status}`,
+    response.status
   );
+}
+
+export function isNotFoundError(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 404;
 }
 
 async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {

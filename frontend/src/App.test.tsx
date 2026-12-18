@@ -1,11 +1,14 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import App from "./App";
 import { setBasicAuthHeader } from "./api";
+import { SELECTED_PATIENT_STORAGE_KEY } from "./constants";
 import {
   classificationBlock,
   makeEnvelope,
+  makeRouteInputs,
+  maxPatient,
   predictionRoutesResponse,
   riskRoute,
   shapBlock
@@ -42,6 +45,7 @@ function installFetchMock({ authEnabled, failDiscoveryOnce = false }: FetchMockO
     }
     if (authEnabled && auth !== EXPECTED_HEADER) return json({ detail: "Invalid credentials." }, 401);
 
+    if (url.endsWith("/api/patients")) return json([maxPatient]);
     if (url.endsWith("/api/prediction-routes")) {
       discoveryAttempts += 1;
       if (failDiscoveryOnce && discoveryAttempts === 1) {
@@ -49,6 +53,23 @@ function installFetchMock({ authEnabled, failDiscoveryOnce = false }: FetchMockO
       }
       return json(predictionRoutesResponse);
     }
+
+    const inputMatch = /\/api\/patients\/([^/]+)\/routes\/([^/]+)\/inputs$/.exec(url);
+    if (inputMatch) {
+      const [, patientId, routeId] = inputMatch;
+      if (routeId === "risk-demo") {
+        return json(makeRouteInputs(routeId, patientId, { phq9: 12, adherence: 75, dose: 100 }));
+      }
+      return json(
+        makeRouteInputs(routeId, patientId, { age: 40, group: 0 }, {
+          sources: {
+            age: { kind: "derived", from: "date_of_birth", transform: "age" },
+            group: { kind: "patient_feature", id: "group" }
+          }
+        })
+      );
+    }
+
     if (url.endsWith(riskRoute.endpoints.predict)) return json(predictEnvelope);
     if (url.endsWith(riskRoute.endpoints.explain as string)) return json(explainEnvelope);
     throw new Error(`Unexpected fetch URL: ${url}`);
@@ -59,6 +80,11 @@ function installFetchMock({ authEnabled, failDiscoveryOnce = false }: FetchMockO
 
 function pathname(): string {
   return window.location.pathname;
+}
+
+function openRiskRoute() {
+  window.sessionStorage.setItem(SELECTED_PATIENT_STORAGE_KEY, maxPatient.id);
+  window.history.pushState({}, "", `/patients/${maxPatient.id}/routes/risk-demo`);
 }
 
 describe("App", () => {
@@ -73,36 +99,22 @@ describe("App", () => {
     setBasicAuthHeader(null);
   });
 
-  it("loads discovered routes, calculates with the current form values, and renders the outputs", async () => {
-    const fetchMock = installFetchMock({ authEnabled: false });
+  it("loads patients and lands on the patient list at the root path", async () => {
+    installFetchMock({ authEnabled: false });
     render(<App />);
 
-    expect(await screen.findByRole("heading", { name: "Risk demo" })).toBeInTheDocument();
-    await waitFor(() => expect(pathname()).toBe("/results/risk-demo"));
-
-    // Change a slider, then Calculate; the request must carry the new value.
-    fireEvent.change(screen.getByLabelText(/PHQ-9/), { target: { value: "20" } });
-    fireEvent.click(screen.getByRole("button", { name: "Calculate" }));
-
-    expect(await screen.findByText("68.0%")).toBeInTheDocument();
-
-    const predictCall = fetchMock.mock.calls.find((call) => (call[0] as string).endsWith(riskRoute.endpoints.predict));
-    expect(predictCall).toBeDefined();
-    expect(JSON.parse((predictCall?.[1] as RequestInit).body as string)).toEqual({
-      features: { phq9: 20, adherence: 75, dose: 100 }
-    });
-
-    // Required outputs render; the optional explanation was not returned.
-    expect(screen.getByText("Feature contributions")).toBeInTheDocument();
-    expect(screen.queryByText("Explanation")).not.toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Patients" })).toBeInTheDocument();
+    await waitFor(() => expect(pathname()).toBe("/patients"));
+    expect(screen.getByRole("row", { name: /Max Mustermann/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Calculate" })).not.toBeInTheDocument();
   });
 
-  it("gates on login when auth is enabled, then discovers routes with the auth header", async () => {
+  it("gates on login when auth is enabled, then loads patients with the auth header", async () => {
     const fetchMock = installFetchMock({ authEnabled: true });
     render(<App />);
 
     expect(await screen.findByRole("heading", { name: "Dashboard login" })).toBeInTheDocument();
-    expect(fetchMock.mock.calls.some((call) => (call[0] as string).endsWith("/api/prediction-routes"))).toBe(false);
+    expect(fetchMock.mock.calls.some((call) => (call[0] as string).endsWith("/api/patients"))).toBe(false);
 
     fireEvent.change(screen.getByLabelText("Username"), { target: { value: USERNAME } });
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: "wrong-password" } });
@@ -112,38 +124,75 @@ describe("App", () => {
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: PASSWORD } });
     fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
 
-    expect(await screen.findByRole("heading", { name: "Risk demo" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Patients" })).toBeInTheDocument();
     await waitFor(() => {
-      const discoveryCall = fetchMock.mock.calls.find((call) =>
-        (call[0] as string).endsWith("/api/prediction-routes")
+      const patientCall = fetchMock.mock.calls.find((call) =>
+        (call[0] as string).endsWith("/api/patients")
       );
-      expect(discoveryCall).toBeDefined();
-      expect(new Headers((discoveryCall?.[1] as RequestInit)?.headers).get("Authorization")).toBe(EXPECTED_HEADER);
+      expect(patientCall).toBeDefined();
+      expect(new Headers((patientCall?.[1] as RequestInit)?.headers).get("Authorization")).toBe(EXPECTED_HEADER);
     });
   });
 
-  it("shows a retryable discovery error and recovers on retry", async () => {
-    installFetchMock({ authEnabled: false, failDiscoveryOnce: true });
+  it("calculates with the resolver values and renders the route outputs", async () => {
+    openRiskRoute();
+    const fetchMock = installFetchMock({ authEnabled: false });
     render(<App />);
 
-    expect(await screen.findByText("Prediction routes unavailable.")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
-
     expect(await screen.findByRole("heading", { name: "Risk demo" })).toBeInTheDocument();
+    expect(await screen.findByText("Resolved from the patient record")).toBeInTheDocument();
+
+    // No per-route form controls: only the resolved values are shown.
+    expect(screen.getByRole("main").querySelectorAll("input, select, textarea")).toHaveLength(0);
+
+    fireEvent.click(screen.getByRole("button", { name: "Calculate" }));
+    expect(await screen.findByText("68.0%")).toBeInTheDocument();
+
+    const predictCall = fetchMock.mock.calls.find((call) =>
+      (call[0] as string).endsWith(riskRoute.endpoints.predict)
+    );
+    expect(predictCall).toBeDefined();
+    expect(JSON.parse((predictCall?.[1] as RequestInit).body as string)).toEqual({
+      features: { phq9: 12, adherence: 75, dose: 100 }
+    });
+    expect(screen.getByText("Feature contributions")).toBeInTheDocument();
   });
 
-  it("runs the explain action and updates the page without losing inputs", async () => {
+  it("runs explain without losing the resolved inputs", async () => {
+    openRiskRoute();
     installFetchMock({ authEnabled: false });
     render(<App />);
 
-    expect(await screen.findByRole("heading", { name: "Risk demo" })).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText(/PHQ-9/), { target: { value: "18" } });
+    await screen.findByText("Resolved from the patient record");
     fireEvent.click(screen.getByRole("button", { name: "Calculate" }));
     expect(await screen.findByText("68.0%")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Explain" }));
 
     expect(await screen.findByText("Explained.")).toBeInTheDocument();
-    expect(screen.getByLabelText(/PHQ-9/)).toHaveValue("18");
+    expect(screen.getByText("12 points")).toBeInTheDocument();
+  });
+
+  it("shows a retryable discovery error and recovers on retry", async () => {
+    openRiskRoute();
+    installFetchMock({ authEnabled: false, failDiscoveryOnce: true });
+    render(<App />);
+
+    expect(await screen.findByText("Prediction routes unavailable.")).toBeInTheDocument();
+    fireEvent.click(within(screen.getByRole("main")).getByRole("button", { name: "Retry" }));
+
+    expect(await screen.findByRole("heading", { name: "Risk demo" })).toBeInTheDocument();
+  });
+
+  it("opens the patient profile from the list", async () => {
+    installFetchMock({ authEnabled: false });
+    render(<App />);
+
+    await screen.findByRole("heading", { name: "Patients" });
+    fireEvent.click(screen.getByRole("button", { name: "Open profile" }));
+
+    await waitFor(() => expect(pathname()).toBe(`/patients/${maxPatient.id}`));
+    expect(await screen.findByRole("heading", { name: "Max Mustermann" })).toBeInTheDocument();
+    expect(await screen.findByText("Clinical features")).toBeInTheDocument();
   });
 });

@@ -1,18 +1,36 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { PredictionRoute } from "../api";
+import type { PatientRouteInputs, PredictionRoute } from "../api";
 import {
-  classificationBlock,
   cifBlock,
+  classificationBlock,
   jsonBlock,
   makeEntry,
   makeEnvelope,
+  makePatient,
+  makeRouteInputs,
+  maxPatient,
+  riskInputs,
   riskRoute,
-  shapBlock,
   survivalRoute
 } from "../test/fixtures";
 import { PredictionRouteView } from "./PredictionRouteView";
+
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+}
+
+function installInputsFetch(
+  inputs: PatientRouteInputs | (() => Response)
+) {
+  const fetchMock = vi.fn(async () => {
+    if (typeof inputs === "function") return inputs();
+    return json(inputs);
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
+}
 
 function renderView(
   route: PredictionRoute,
@@ -22,156 +40,277 @@ function renderView(
   return render(
     <PredictionRouteView
       route={route}
+      patient={maxPatient}
       entry={entry}
-      onValueChange={vi.fn()}
+      onEditPatient={vi.fn()}
       onCalculate={vi.fn()}
       onExplain={vi.fn()}
-      onReset={vi.fn()}
+      onInvalidateResult={vi.fn()}
       {...overrides}
     />
   );
 }
 
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
 describe("PredictionRouteView", () => {
-  it("renders the route's features in discovery order with widget/unit/help hints", () => {
+  it("renders only the resolver's subset and no per-route input controls", async () => {
+    installInputsFetch(riskInputs());
     const { container } = renderView(riskRoute);
 
-    const inputs = Array.from(container.querySelectorAll<HTMLInputElement | HTMLSelectElement>("input, select"));
-    expect(inputs.map((input) => input.id)).toEqual([
-      "feature-phq9",
-      "feature-adherence",
-      "feature-dose"
-    ]);
+    expect(await screen.findByText("Resolved from the patient record")).toBeInTheDocument();
+    expect(screen.getByText("PHQ-9")).toBeInTheDocument();
+    expect(screen.getByText("12 points")).toBeInTheDocument();
+    expect(screen.getByText("Adherence")).toBeInTheDocument();
+    expect(screen.getByText("Moderate")).toBeInTheDocument();
+    expect(screen.getByText("100 mg/day")).toBeInTheDocument();
 
-    expect(screen.getByLabelText(/PHQ-9/)).toHaveAttribute("type", "range");
-    expect(screen.getByLabelText(/Dose/)).toHaveAttribute("type", "number");
-    expect(screen.getByLabelText("Adherence")).toHaveValue("75");
-    expect(screen.getByText("Depression symptom score.")).toBeInTheDocument();
+    // No FeatureField widgets and no route form fallback.
+    expect(container.querySelectorAll("input, select, textarea")).toHaveLength(0);
+    expect(screen.queryByText("Depression symptom score.")).not.toBeInTheDocument();
   });
 
-  it("submits the form through Calculate and disables it while in flight", () => {
+  it("calculates with exactly the resolved patient values", async () => {
+    installInputsFetch(riskInputs());
     const onCalculate = vi.fn();
-    const { rerender } = renderView(riskRoute, makeEntry(riskRoute), { onCalculate });
+    renderView(riskRoute, makeEntry(riskRoute), { onCalculate });
 
+    await screen.findByText("Resolved from the patient record");
     fireEvent.click(screen.getByRole("button", { name: "Calculate" }));
-    expect(onCalculate).toHaveBeenCalledTimes(1);
 
-    rerender(
-      <PredictionRouteView
-        route={riskRoute}
-        entry={makeEntry(riskRoute, { predictionStatus: "loading" })}
-        onValueChange={vi.fn()}
-        onCalculate={onCalculate}
-        onExplain={vi.fn()}
-        onReset={vi.fn()}
-      />
-    );
-    expect(screen.getByRole("button", { name: "Calculating…" })).toBeDisabled();
-    expect(screen.getByText("Calculating prediction…")).toBeInTheDocument();
+    expect(onCalculate).toHaveBeenCalledWith({ phq9: 12, adherence: 75, dose: 100 });
   });
 
-  it("renders only outputs declared by the route", () => {
+  it("lists missing required inputs, links to the profile, and disables Calculate", async () => {
+    installInputsFetch(
+      makeRouteInputs(
+        "risk-demo",
+        maxPatient.id,
+        { phq9: 12, dose: 100 },
+        {
+          missing: [{ feature_id: "adherence", label: "Adherence", required: true }],
+          sources: {
+            phq9: { kind: "patient_feature", id: "phq9" },
+            dose: { kind: "patient_feature", id: "dose" }
+          }
+        }
+      )
+    );
+    const onEditPatient = vi.fn();
+    renderView(riskRoute, makeEntry(riskRoute), { onEditPatient });
+
+    expect(await screen.findByText("Missing inputs")).toBeInTheDocument();
+    expect(screen.getByText("Adherence")).toBeInTheDocument();
+    expect(screen.getByText("required")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Calculate" })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit patient profile" }));
+    expect(onEditPatient).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows optional missing inputs separately and never invents a default", async () => {
+    installInputsFetch(
+      makeRouteInputs(
+        "risk-demo",
+        maxPatient.id,
+        { phq9: 12, adherence: 75 },
+        {
+          missing: [{ feature_id: "dose", label: "Dose", required: false }],
+          sources: {
+            phq9: { kind: "patient_feature", id: "phq9" },
+            adherence: { kind: "patient_feature", id: "adherence" }
+          }
+        }
+      )
+    );
+    const onCalculate = vi.fn();
+    renderView(riskRoute, makeEntry(riskRoute), { onCalculate });
+
+    expect(await screen.findByText(/optional; no value resolved/)).toBeInTheDocument();
+    // /predict requires every declared feature; the view does not substitute a default.
+    expect(screen.getByRole("button", { name: "Calculate" })).toBeDisabled();
+    expect(onCalculate).not.toHaveBeenCalled();
+  });
+
+  it("handles a route without patient input mappings without a per-route form", async () => {
+    installInputsFetch(() =>
+      json({ detail: "Prediction route 'risk-demo' does not declare patient input mappings." }, 404)
+    );
+    const { container } = renderView(riskRoute);
+
+    expect(await screen.findByText("This route does not declare patient inputs.")).toBeInTheDocument();
+    expect(screen.getByText(/no per-route form fallback/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Calculate" })).not.toBeInTheDocument();
+    expect(container.querySelectorAll("input, select, textarea")).toHaveLength(0);
+  });
+
+  it("shows a retryable resolver error", async () => {
+    let attempts = 0;
+    installInputsFetch(() => {
+      attempts += 1;
+      return attempts === 1
+        ? json({ detail: "Resolver unavailable." }, 500)
+        : json(riskInputs());
+    });
+    renderView(riskRoute);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Resolver unavailable.");
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+
+    expect(await screen.findByText("Resolved from the patient record")).toBeInTheDocument();
+    expect(attempts).toBe(2);
+  });
+
+  it("disables Calculate while inputs are loading", () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => new Promise<Response>(() => {}))
+    );
+    const { container } = renderView(riskRoute);
+    expect(screen.getByText("Loading resolved patient inputs…")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Calculate" })).not.toBeInTheDocument();
+    expect(container.querySelectorAll("input, select, textarea")).toHaveLength(0);
+  });
+
+  it("renders only outputs declared by the route", async () => {
+    installInputsFetch(riskInputs());
     const route: PredictionRoute = {
       ...riskRoute,
       outputs: [{ type: "classification", id: "prediction", label: "Prediction", required: true }]
     };
-    renderView(route, makeEntry(route, {
-      prediction: makeEnvelope("risk-demo", [classificationBlock, jsonBlock]),
-      predictionStatus: "success"
-    }));
+    renderView(
+      route,
+      makeEntry(route, {
+        prediction: makeEnvelope("risk-demo", [classificationBlock, jsonBlock]),
+        predictionStatus: "success"
+      })
+    );
 
-    expect(screen.getByText("68.0%")).toBeInTheDocument();
+    expect(await screen.findByText("68.0%")).toBeInTheDocument();
     expect(screen.queryByText("Raw result")).not.toBeInTheDocument();
   });
 
-  it("shows required outputs even when missing and omits absent optional outputs", () => {
-    renderView(riskRoute, makeEntry(riskRoute, {
-      prediction: makeEnvelope("risk-demo", [classificationBlock]),
-      predictionStatus: "success"
-    }));
-
-    expect(screen.getByText("Feature contributions")).toBeInTheDocument();
-    expect(screen.getByText("This output was not returned by the route.")).toBeInTheDocument();
-    expect(screen.queryByText("Explanation")).not.toBeInTheDocument();
-  });
-
-  it("uses the JSON fallback for an unknown output type", () => {
+  it("uses the JSON fallback for an unknown output type", async () => {
+    installInputsFetch(riskInputs());
     const route: PredictionRoute = {
       ...riskRoute,
       outputs: [{ type: "mystery", id: "mystery", label: "Mystery", required: true }]
     };
-    renderView(route, makeEntry(route, {
-      prediction: makeEnvelope("risk-demo", [
-        { type: "mystery", id: "mystery", label: "Mystery", value: { hello: "world" } }
-      ]),
-      predictionStatus: "success"
-    }));
+    renderView(
+      route,
+      makeEntry(route, {
+        prediction: makeEnvelope("risk-demo", [
+          { type: "mystery", id: "mystery", label: "Mystery", value: { hello: "world" } }
+        ]),
+        predictionStatus: "success"
+      })
+    );
 
-    expect(screen.getByTestId("json-output")).toHaveTextContent("hello");
+    expect(await screen.findByTestId("json-output")).toHaveTextContent("hello");
   });
 
-  it("shows the empty-output state when a route returns no blocks", () => {
+  it("shows the empty-output state when a route returns no blocks", async () => {
+    installInputsFetch(riskInputs());
     const route: PredictionRoute = { ...riskRoute, outputs: [] };
-    renderView(route, makeEntry(route, {
-      prediction: makeEnvelope("risk-demo", []),
-      predictionStatus: "success"
-    }));
+    renderView(
+      route,
+      makeEntry(route, {
+        prediction: makeEnvelope("risk-demo", []),
+        predictionStatus: "success"
+      })
+    );
 
-    expect(screen.getByText("This route returned no outputs for these inputs.")).toBeInTheDocument();
+    expect(await screen.findByText("This route returned no outputs for these inputs.")).toBeInTheDocument();
   });
 
-  it("shows and hides the explain action based on route capability", () => {
-    const { unmount } = renderView(riskRoute);
-    expect(screen.getByRole("button", { name: "Explain" })).toBeInTheDocument();
-    unmount();
+  it("shows and calls the explain action based on route capability", async () => {
+    installInputsFetch(riskInputs());
+    const onExplain = vi.fn();
+    renderView(riskRoute, makeEntry(riskRoute), { onExplain });
 
+    await screen.findByText("Resolved from the patient record");
+    fireEvent.click(screen.getByRole("button", { name: "Explain" }));
+    expect(onExplain).toHaveBeenCalledWith({ phq9: 12, adherence: 75, dose: 100 });
+  });
+
+  it("hides Explain when the route cannot explain", async () => {
+    installInputsFetch(
+      makeRouteInputs("survival-demo", maxPatient.id, { age: 40, group: 0 }, {
+        sources: {
+          age: { kind: "derived", from: "date_of_birth", transform: "age" },
+          group: { kind: "patient_feature", id: "group" }
+        }
+      })
+    );
     renderView(survivalRoute);
+
+    await screen.findByText("Resolved from the patient record");
     expect(screen.queryByRole("button", { name: "Explain" })).not.toBeInTheDocument();
   });
 
-  it("calls onExplain from the explain action", () => {
-    const onExplain = vi.fn();
-    renderView(riskRoute, makeEntry(riskRoute), { onExplain });
-    fireEvent.click(screen.getByRole("button", { name: "Explain" }));
-    expect(onExplain).toHaveBeenCalledTimes(1);
+  it("renders CIF outputs for a different route without assuming another layout", async () => {
+    installInputsFetch(
+      makeRouteInputs("survival-demo", maxPatient.id, { age: 40, group: 0 }, {
+        sources: {
+          age: { kind: "derived", from: "date_of_birth", transform: "age" },
+          group: { kind: "patient_feature", id: "group" }
+        }
+      })
+    );
+    renderView(
+      survivalRoute,
+      makeEntry(survivalRoute, {
+        prediction: makeEnvelope("survival-demo", [cifBlock]),
+        predictionStatus: "success"
+      })
+    );
+
+    expect(await screen.findByText("Cumulative incidence — Control")).toBeInTheDocument();
+    expect(screen.queryByText("68.0%")).not.toBeInTheDocument();
   });
 
-  it("renders a retryable backend error without dropping the form", () => {
+  it("shows a retryable prediction error", async () => {
+    installInputsFetch(riskInputs());
     const onCalculate = vi.fn();
     renderView(
       riskRoute,
-      makeEntry(riskRoute, { predictionStatus: "error", error: "Backend API error (500): boom" }),
+      makeEntry(riskRoute, {
+        predictionStatus: "error",
+        error: "Backend API error (500): boom"
+      }),
       { onCalculate }
     );
 
+    await screen.findByText("Resolved from the patient record");
     expect(screen.getByRole("alert")).toHaveTextContent("boom");
-    expect(screen.getByLabelText(/PHQ-9/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(onCalculate).toHaveBeenCalledTimes(1);
   });
 
-  it("renders CIF/ITE outputs for another route without assuming the first route's layout", () => {
-    renderView(survivalRoute, makeEntry(survivalRoute, {
-      prediction: makeEnvelope("survival-demo", [cifBlock]),
-      predictionStatus: "success"
-    }));
+  it("refetches resolver inputs and invalidates stale results when the patient changes", async () => {
+    installInputsFetch(riskInputs());
+    const onInvalidateResult = vi.fn();
+    const { rerender } = renderView(riskRoute, makeEntry(riskRoute), { onInvalidateResult });
+    await screen.findByText("Resolved from the patient record");
 
-    expect(screen.getByText("Cumulative incidence — Control")).toBeInTheDocument();
-    expect(screen.queryByText("68.0%")).not.toBeInTheDocument();
-  });
+    const erika = makePatient({ id: "patient-erika", first_name: "Erika" });
+    installInputsFetch(makeRouteInputs("risk-demo", erika.id, { phq9: 9, adherence: 90, dose: 50 }));
 
-  it("passes slider edits back with the feature id", () => {
-    const onValueChange = vi.fn();
-    renderView(riskRoute, makeEntry(riskRoute), { onValueChange });
-    fireEvent.change(screen.getByLabelText(/PHQ-9/), { target: { value: "20" } });
-    expect(onValueChange).toHaveBeenCalledWith("phq9", 20);
-  });
+    rerender(
+      <PredictionRouteView
+        route={riskRoute}
+        patient={erika}
+        entry={makeEntry(riskRoute, { predictionStatus: "success" })}
+        onEditPatient={vi.fn()}
+        onCalculate={vi.fn()}
+        onExplain={vi.fn()}
+        onInvalidateResult={onInvalidateResult}
+      />
+    );
 
-  it("ignores an undeclared extra block when the route declares outputs", () => {
-    renderView(riskRoute, makeEntry(riskRoute, {
-      prediction: makeEnvelope("risk-demo", [classificationBlock, shapBlock, jsonBlock]),
-      predictionStatus: "success"
-    }));
-    expect(screen.queryByText("Raw result")).not.toBeInTheDocument();
+    expect(await screen.findByText("9 points")).toBeInTheDocument();
+    expect(onInvalidateResult).toHaveBeenCalledWith(erika.id, "risk-demo");
   });
 });

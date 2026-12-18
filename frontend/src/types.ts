@@ -10,11 +10,10 @@ export type DiscoveryState =
 export type RequestStatus = "idle" | "loading" | "success" | "error";
 
 /**
- * All in-memory state owned by one discovered route. Entries are keyed by
- * route id so switching routes never leaks inputs or results between pages.
+ * In-memory prediction/explain state for one (patient, route) pair. Input
+ * values belong to the patient, not the route, so they are not stored here.
  */
 export type RouteEntry = {
-  values: Record<string, number>;
   prediction: PredictionEnvelope | null;
   explanation: PredictionEnvelope | null;
   predictionStatus: RequestStatus;
@@ -24,3 +23,22 @@ export type RouteEntry = {
 };
 
 export type RouteEntries = Record<string, RouteEntry>;
+
+/** Lifecycle of one route's resolved patient inputs. */
+export type PatientRouteInputsState =
+  | { status: "idle" | "loading" }
+  | { status: "ready"; inputs: import("./api").PatientRouteInputs }
+  | { status: "not-configured"; message: string }
+  | { status: "error"; message: string };
+
+/** Lifecycle of the patient-profile feature set derived from route mappings. */
+export type PatientFeatureFieldsState =
+  | { status: "loading" }
+  | {
+      status: "ready";
+      fields: import("./lib/patientFeatures").PatientFeatureField[];
+      /** Enabled routes that do not declare patient input mappings. */
+      notConfiguredRouteIds: string[];
+      /** Non-404 resolver failures; demographics can still be edited. */
+      errors: string[];
+    };

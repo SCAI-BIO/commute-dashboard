@@ -1,39 +1,92 @@
-import { RotateCcw } from "lucide-react";
+import { useEffect } from "react";
 
-import type { PredictionRoute } from "../api";
+import type { PatientRecord, PredictionRoute } from "../api";
 import { Card } from "../components/Card";
-import { FeatureField } from "../components/FeatureField";
 import { OutputList } from "../components/outputs/OutputList";
+import { usePatientRouteInputs } from "../hooks/usePatientRouteInputs";
 import { resultEnvelope } from "../hooks/usePredictionRoutes";
+import {
+  formatFeatureValue,
+  resolvedValuesForRoute
+} from "../lib/patientFeatures";
+import { patientDisplayName } from "../lib/patientFormat";
 import type { RouteEntry } from "../types";
 
 interface PredictionRouteViewProps {
   route: PredictionRoute;
+  patient: PatientRecord;
   entry: RouteEntry;
-  onValueChange: (featureId: string, value: number) => void;
-  onCalculate: () => void;
-  onExplain: () => void;
-  onReset: () => void;
+  onEditPatient: () => void;
+  onCalculate: (values: Record<string, number>) => void;
+  onExplain: (values: Record<string, number>) => void;
+  /** Drop a displayed result when the resolver returns different inputs. */
+  onInvalidateResult: (patientId: string, routeId: string) => void;
+}
+
+function inputSignature(values: Record<string, unknown>, missing: unknown[]): string {
+  const sortedValues = Object.keys(values)
+    .sort()
+    .map((key) => [key, values[key]]);
+  return JSON.stringify({ values: sortedValues, missing });
 }
 
 /**
- * One discovery-driven route page: a form generated from the route's feature
- * specs, a Calculate action that always submits the current form state, and
- * outputs rendered only from that route's declared output descriptors.
+ * One patient-centric route page. Inputs are resolved by the backend from the
+ * selected patient; this view never renders a per-route input form.
  */
 export function PredictionRouteView({
   route,
+  patient,
   entry,
-  onValueChange,
+  onEditPatient,
   onCalculate,
   onExplain,
-  onReset
+  onInvalidateResult
 }: PredictionRouteViewProps) {
+  const inputsApi = usePatientRouteInputs(patient.id, route.id);
+  const inputsState = inputsApi.state;
+
+  const signature =
+    inputsState.status === "ready"
+      ? inputSignature(inputsState.inputs.values, inputsState.inputs.missing)
+      : null;
+
+  // Inputs can change when the patient profile is saved. Invalidate any
+  // displayed result (and in-flight response) for this patient/route pair.
+  useEffect(() => {
+    if (signature === null) return;
+    onInvalidateResult(patient.id, route.id);
+  }, [patient.id, route.id, signature, onInvalidateResult]);
+
   const isPredicting = entry.predictionStatus === "loading";
   const isExplaining = entry.explainStatus === "loading";
   const canExplain =
     Boolean(route.endpoints?.explain) ||
     (route.outputs ?? []).some((output) => output.type === "text_explanation");
+
+  const inputsReady = inputsState.status === "ready";
+  const missing = inputsState.status === "ready" ? inputsState.inputs.missing : [];
+  const requiredMissing = missing.filter((item) => item.required);
+  const optionalMissing = missing.filter((item) => !item.required);
+  const inputValues =
+    inputsState.status === "ready" ? inputsState.inputs.values : {};
+  const resolved =
+    inputsState.status === "ready"
+      ? route.features.filter((feature) =>
+          Object.prototype.hasOwnProperty.call(inputValues, feature.id)
+        )
+      : [];
+  const canCalculate =
+    inputsReady && missing.length === 0 && !isPredicting && !isExplaining;
+
+  const calculate = () => {
+    if (!inputsReady || inputsState.status !== "ready") return;
+    onCalculate(resolvedValuesForRoute(route, inputsState.inputs));
+  };
+  const explain = () => {
+    if (!inputsReady || inputsState.status !== "ready") return;
+    onExplain(resolvedValuesForRoute(route, inputsState.inputs));
+  };
 
   const envelope = resultEnvelope(entry);
   const isEmptyOutput =
@@ -45,64 +98,148 @@ export function PredictionRouteView({
   return (
     <div className="space-y-4">
       <Card title={route.label}>
+        <p className="mb-2 text-sm text-slate-500 dark:text-slate-400">
+          Patient:{" "}
+          <button
+            type="button"
+            onClick={onEditPatient}
+            className="font-semibold text-slate-700 dark:text-slate-300 underline-offset-2 hover:underline"
+          >
+            {patientDisplayName(patient)}
+          </button>{" "}
+          · {patient.clinical_data.diagnosis}
+        </p>
         {route.description && (
           <p className="mb-5 text-sm leading-relaxed text-slate-500 dark:text-slate-400">
             {route.description}
           </p>
         )}
 
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (!isPredicting) onCalculate();
-          }}
-        >
-          {(route.features ?? []).length === 0 ? (
+        {(route.features ?? []).length === 0 ? (
+          <div className="space-y-4">
             <p className="text-sm text-slate-500 dark:text-slate-400">
-              This route has no configurable inputs.
+              This route requires no patient inputs.
             </p>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-              {(route.features ?? []).map((feature) => (
-                <FeatureField
-                  key={feature.id}
-                  feature={feature}
-                  value={entry.values[feature.id] ?? feature.default}
-                  onChange={onValueChange}
-                />
-              ))}
-            </div>
-          )}
-
-          <div className="mt-6 flex flex-wrap items-center gap-3">
             <button
-              type="submit"
-              disabled={isPredicting}
+              type="button"
+              onClick={() => onCalculate({})}
+              disabled={isPredicting || isExplaining}
               className="bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-sm font-semibold px-6 py-2.5 rounded-lg hover:bg-slate-700 dark:hover:bg-slate-300 disabled:opacity-50 transition-colors"
             >
               {isPredicting ? "Calculating…" : "Calculate"}
             </button>
+          </div>
+        ) : inputsState.status === "loading" || inputsState.status === "idle" ? (
+          <p role="status" className="text-sm text-slate-500 dark:text-slate-400">
+            Loading resolved patient inputs…
+          </p>
+        ) : inputsState.status === "not-configured" ? (
+          <div
+            role="status"
+            className="rounded-xl border border-amber-200 dark:border-amber-900/60 bg-amber-50 dark:bg-amber-950/40 px-4 py-3 text-sm text-amber-800 dark:text-amber-200"
+          >
+            <p className="font-semibold">This route does not declare patient inputs.</p>
+            <p className="mt-1">{inputsState.message}</p>
+            <p className="mt-1">
+              Route views use the patient record only; there is no per-route form
+              fallback. Ask an administrator to declare this route’s patient input
+              mapping.
+            </p>
+          </div>
+        ) : inputsState.status === "error" ? (
+          <div
+            role="alert"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/40 px-4 py-3 text-sm text-red-700 dark:text-red-300"
+          >
+            <span>{inputsState.message}</span>
             <button
               type="button"
-              onClick={onReset}
-              disabled={isPredicting}
-              className="flex items-center gap-1.5 border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-300 text-sm font-semibold px-5 py-2.5 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-600 disabled:opacity-50 transition-colors"
+              onClick={inputsApi.reload}
+              className="border border-red-300 dark:border-red-800 rounded-lg px-3 py-1.5 text-xs font-semibold"
             >
-              <RotateCcw size={15} />
-              Reset
+              Retry
             </button>
-            {canExplain && (
+          </div>
+        ) : (
+          <>
+            <section aria-label="Resolved patient inputs">
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-2">
+                Resolved from the patient record
+              </h3>
+              {resolved.length === 0 ? (
+                <p className="text-sm text-slate-500 dark:text-slate-400">
+                  No inputs could be resolved from this patient.
+                </p>
+              ) : (
+                <dl className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-2">
+                  {resolved.map((feature) => (
+                    <div key={feature.id} className="flex items-baseline justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-1.5">
+                      <dt className="text-xs text-slate-500 dark:text-slate-400">{feature.label}</dt>
+                      <dd className="text-sm font-medium text-slate-900 dark:text-slate-100">
+                        {formatFeatureValue(feature, inputValues[feature.id])}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              )}
+            </section>
+
+            {missing.length > 0 && (
+              <section aria-label="Missing patient inputs" className="mt-4 space-y-2">
+                <h3 className="text-xs font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-300">
+                  Missing inputs
+                </h3>
+                <ul className="space-y-1.5 text-sm">
+                  {requiredMissing.map((item) => (
+                    <li key={item.feature_id} className="flex flex-wrap items-center gap-2 text-red-700 dark:text-red-300">
+                      <span className="font-medium">{item.label}</span>
+                      <span className="text-xs">required</span>
+                      <button
+                        type="button"
+                        onClick={onEditPatient}
+                        className="text-xs font-semibold underline underline-offset-2"
+                      >
+                        Edit patient profile
+                      </button>
+                    </li>
+                  ))}
+                  {optionalMissing.map((item) => (
+                    <li key={item.feature_id} className="text-slate-500 dark:text-slate-400">
+                      <span className="font-medium">{item.label}</span>{" "}
+                      <span className="text-xs">optional; no value resolved</span>
+                    </li>
+                  ))}
+                </ul>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  {requiredMissing.length > 0
+                    ? "Add the missing required values to the patient profile before calculating."
+                    : "Every declared route input must resolve before calculating; optional inputs use a resolver-declared default when one exists."}
+                </p>
+              </section>
+            )}
+
+            <div className="mt-6 flex flex-wrap items-center gap-3">
               <button
                 type="button"
-                onClick={onExplain}
-                disabled={isExplaining || isPredicting}
-                className="border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-300 text-sm font-semibold px-5 py-2.5 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-600 disabled:opacity-50 transition-colors"
+                onClick={calculate}
+                disabled={!canCalculate}
+                className="bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-sm font-semibold px-6 py-2.5 rounded-lg hover:bg-slate-700 dark:hover:bg-slate-300 disabled:opacity-50 transition-colors"
               >
-                {isExplaining ? "Explaining…" : "Explain"}
+                {isPredicting ? "Calculating…" : "Calculate"}
               </button>
-            )}
-          </div>
-        </form>
+              {canExplain && (
+                <button
+                  type="button"
+                  onClick={explain}
+                  disabled={!canCalculate || isExplaining}
+                  className="border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-300 text-sm font-semibold px-5 py-2.5 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-600 disabled:opacity-50 transition-colors"
+                >
+                  {isExplaining ? "Explaining…" : "Explain"}
+                </button>
+              )}
+            </div>
+          </>
+        )}
       </Card>
 
       {entry.predictionStatus === "loading" && (
@@ -119,8 +256,9 @@ export function PredictionRouteView({
           <span>{entry.error}</span>
           <button
             type="button"
-            onClick={onCalculate}
-            className="border border-red-300 dark:border-red-800 rounded-lg px-3 py-1.5 text-xs font-semibold"
+            onClick={calculate}
+            disabled={!canCalculate}
+            className="border border-red-300 dark:border-red-800 rounded-lg px-3 py-1.5 text-xs font-semibold disabled:opacity-50"
           >
             Retry
           </button>
@@ -133,9 +271,9 @@ export function PredictionRouteView({
         </p>
       )}
 
-      {entry.predictionStatus === "idle" && envelope === null && (
+      {entry.predictionStatus === "idle" && envelope === null && inputsReady && missing.length === 0 && (
         <p className="text-sm text-slate-500 dark:text-slate-400">
-          Adjust the inputs and select Calculate to run this prediction route.
+          Select Calculate to run this prediction route with the patient’s resolved inputs.
         </p>
       )}
 

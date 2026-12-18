@@ -9,7 +9,7 @@ import {
   riskRoute,
   survivalRoute
 } from "../test/fixtures";
-import { usePredictionRoutes } from "./usePredictionRoutes";
+import { routeEntryKey, usePredictionRoutes } from "./usePredictionRoutes";
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -49,7 +49,7 @@ describe("usePredictionRoutes", () => {
     vi.unstubAllGlobals();
   });
 
-  it("loads discovery once and seeds each route from its own feature defaults", async () => {
+  it("loads discovery without owning per-route input values", async () => {
     const { result } = renderHook(() => usePredictionRoutes(true));
 
     await waitFor(() => expect(result.current.discovery.status).toBe("ready"));
@@ -60,8 +60,9 @@ describe("usePredictionRoutes", () => {
       "survival-demo"
     ]);
     expect(result.current.discovery.defaultRouteId).toBe("risk-demo");
-    expect(result.current.entries["risk-demo"].values).toEqual({ phq9: 12, adherence: 75, dose: 100 });
-    expect(result.current.entries["survival-demo"].values).toEqual({ age: 40, group: 0 });
+    expect(result.current.entries).toEqual({});
+    expect("updateValue" in result.current).toBe(false);
+    expect("resetValues" in result.current).toBe(false);
   });
 
   it("exposes a retryable discovery error", async () => {
@@ -85,60 +86,49 @@ describe("usePredictionRoutes", () => {
     await waitFor(() => expect(result.current.discovery.status).toBe("ready"));
   });
 
-  it("keeps per-route values and results isolated across routes", async () => {
-    const { result } = renderHook(() => usePredictionRoutes(true));
-    await waitFor(() => expect(result.current.discovery.status).toBe("ready"));
-
-    act(() => result.current.updateValue("risk-demo", "phq9", 20));
-    await act(async () => {
-      await result.current.predict(riskRoute);
-    });
-    expect(result.current.entries["risk-demo"].values.phq9).toBe(20);
-    expect(result.current.entries["risk-demo"].predictionStatus).toBe("success");
-    expect(result.current.entries["survival-demo"].values.age).toBe(40);
-    expect(result.current.entries["survival-demo"].prediction).toBeNull();
-
-    act(() => result.current.updateValue("survival-demo", "age", 55));
-    await act(async () => {
-      await result.current.predict(survivalRoute);
-    });
-
-    expect(result.current.entries["survival-demo"].values.age).toBe(55);
-    expect(result.current.entries["survival-demo"].predictionStatus).toBe("success");
-    // The other route's result is still intact.
-    expect(result.current.entries["risk-demo"].values.phq9).toBe(20);
-    expect(result.current.entries["risk-demo"].prediction).not.toBeNull();
-  });
-
-  it("clears a displayed result when an input changes so stale outputs are never reused", async () => {
+  it("posts the resolved patient values and scopes results by patient and route", async () => {
     const fetchMock = routesFetchMock();
     vi.stubGlobal("fetch", fetchMock);
 
     const { result } = renderHook(() => usePredictionRoutes(true));
     await waitFor(() => expect(result.current.discovery.status).toBe("ready"));
 
-    act(() => result.current.updateValue("risk-demo", "phq9", 20));
     await act(async () => {
-      await result.current.predict(riskRoute);
+      await result.current.predict(riskRoute, "patient-a", { phq9: 20, adherence: 75, dose: 100 });
     });
-    expect(result.current.entries["risk-demo"].prediction).not.toBeNull();
 
-    act(() => result.current.updateValue("risk-demo", "phq9", 5));
-    expect(result.current.entries["risk-demo"].prediction).toBeNull();
-    expect(result.current.entries["risk-demo"].predictionStatus).toBe("idle");
+    const key = routeEntryKey("patient-a", "risk-demo");
+    expect(result.current.entries[key].predictionStatus).toBe("success");
+    expect(result.current.entries[key].prediction).not.toBeNull();
+    expect(result.current.entries[routeEntryKey("patient-b", "risk-demo")]).toBeUndefined();
 
-    await act(async () => {
-      await result.current.predict(riskRoute);
-    });
-    const predictCall = fetchMock.mock.calls.filter((call) =>
+    const predictCall = fetchMock.mock.calls.find((call) =>
       (call[0] as string).endsWith(riskRoute.endpoints.predict)
-    )[1];
+    );
     expect(JSON.parse((predictCall?.[1] as RequestInit).body as string)).toEqual({
-      features: { phq9: 5, adherence: 75, dose: 100 }
+      features: { phq9: 20, adherence: 75, dose: 100 }
     });
   });
 
-  it("drops an in-flight prediction whose inputs changed before the response arrived", async () => {
+  it("clears a displayed result when the resolver inputs change", async () => {
+    const fetchMock = routesFetchMock();
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { result } = renderHook(() => usePredictionRoutes(true));
+    await waitFor(() => expect(result.current.discovery.status).toBe("ready"));
+
+    await act(async () => {
+      await result.current.predict(riskRoute, "patient-a", { phq9: 12, adherence: 75, dose: 100 });
+    });
+    const key = routeEntryKey("patient-a", "risk-demo");
+    expect(result.current.entries[key].prediction).not.toBeNull();
+
+    act(() => result.current.clearResult("patient-a", "risk-demo"));
+    expect(result.current.entries[key].prediction).toBeNull();
+    expect(result.current.entries[key].predictionStatus).toBe("idle");
+  });
+
+  it("drops an in-flight prediction whose patient inputs changed before it returned", async () => {
     let resolvePredict: ((value: Response) => void) | null = null;
     vi.stubGlobal(
       "fetch",
@@ -156,41 +146,42 @@ describe("usePredictionRoutes", () => {
     const { result } = renderHook(() => usePredictionRoutes(true));
     await waitFor(() => expect(result.current.discovery.status).toBe("ready"));
 
-    act(() => result.current.updateValue("risk-demo", "phq9", 20));
     let predictionPromise: Promise<void>;
     act(() => {
-      predictionPromise = result.current.predict(riskRoute);
+      predictionPromise = result.current.predict(riskRoute, "patient-a", {
+        phq9: 12,
+        adherence: 75,
+        dose: 100
+      });
     });
-    act(() => result.current.updateValue("risk-demo", "phq9", 25));
+    act(() => result.current.clearResult("patient-a", "risk-demo"));
 
     await act(async () => {
       resolvePredict?.(json(makeEnvelope("risk-demo", [classificationBlock])));
       await predictionPromise;
     });
 
-    expect(result.current.entries["risk-demo"].prediction).toBeNull();
-    expect(result.current.entries["risk-demo"].values.phq9).toBe(25);
+    expect(result.current.entries[routeEntryKey("patient-a", "risk-demo")].prediction).toBeNull();
   });
 
-  it("runs explain and keeps the prediction plus existing inputs", async () => {
+  it("runs explain for the same patient/route and keeps the prediction", async () => {
     const { result } = renderHook(() => usePredictionRoutes(true));
     await waitFor(() => expect(result.current.discovery.status).toBe("ready"));
 
-    act(() => result.current.updateValue("risk-demo", "phq9", 18));
     await act(async () => {
-      await result.current.predict(riskRoute);
+      await result.current.predict(riskRoute, "patient-a", { phq9: 18, adherence: 75, dose: 100 });
     });
     await act(async () => {
-      await result.current.explain(riskRoute);
+      await result.current.explain(riskRoute, "patient-a", { phq9: 18, adherence: 75, dose: 100 });
     });
 
-    expect(result.current.entries["risk-demo"].values.phq9).toBe(18);
-    expect(result.current.entries["risk-demo"].prediction).not.toBeNull();
-    expect(result.current.entries["risk-demo"].explanation).not.toBeNull();
-    expect(result.current.entries["risk-demo"].explainStatus).toBe("success");
+    const entry = result.current.entries[routeEntryKey("patient-a", "risk-demo")];
+    expect(entry.prediction).not.toBeNull();
+    expect(entry.explanation).not.toBeNull();
+    expect(entry.explainStatus).toBe("success");
   });
 
-  it("surfaces predict errors per route without affecting other routes", async () => {
+  it("surfaces predict errors per patient/route without affecting others", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: string) => {
@@ -206,11 +197,11 @@ describe("usePredictionRoutes", () => {
     await waitFor(() => expect(result.current.discovery.status).toBe("ready"));
 
     await act(async () => {
-      await result.current.predict(riskRoute);
+      await result.current.predict(riskRoute, "patient-a", { phq9: 12, adherence: 75, dose: 100 });
     });
 
-    expect(result.current.entries["risk-demo"].predictionStatus).toBe("error");
-    expect(result.current.entries["risk-demo"].error).toContain("Model unavailable.");
-    expect(result.current.entries["survival-demo"].error).toBeNull();
+    expect(result.current.entries[routeEntryKey("patient-a", "risk-demo")].predictionStatus).toBe("error");
+    expect(result.current.entries[routeEntryKey("patient-a", "risk-demo")].error).toContain("Model unavailable.");
+    expect(result.current.entries[routeEntryKey("patient-b", "risk-demo")]).toBeUndefined();
   });
 });

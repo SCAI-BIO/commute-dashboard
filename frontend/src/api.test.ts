@@ -2,10 +2,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   buildBasicAuthHeader,
+  createPatient,
+  deletePatient,
   explainRoute,
+  fetchPatientRouteInputs,
+  fetchPatients,
   fetchPredictionRoutes,
+  isNotFoundError,
   predictRoute,
   setBasicAuthHeader,
+  updatePatient,
   verifyBasicAuth
 } from "./api";
 import {
@@ -126,6 +132,84 @@ describe("prediction route API", () => {
       /does not support explanations/
     );
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("patient API", () => {
+  let fetchMock: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    setBasicAuthHeader(null);
+    fetchMock = vi.fn(async () => jsonResponse([]));
+    vi.stubGlobal("fetch", fetchMock);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    setBasicAuthHeader(null);
+  });
+
+  it("lists and creates patients", async () => {
+    await fetchPatients();
+    expect(fetchMock.mock.calls[0][0]).toBe("/api/patients");
+
+    fetchMock.mockResolvedValueOnce(jsonResponse({ id: "p1" }, 201));
+    await createPatient({
+      first_name: "Max",
+      last_name: "Mustermann",
+      clinical_data: { date_of_birth: "1985-12-10", diagnosis: "F33.1" }
+    });
+    const [url, init] = fetchMock.mock.calls[1] as FetchArgs;
+    expect(url).toBe("/api/patients");
+    expect(init?.method).toBe("POST");
+    expect(JSON.parse(init?.body as string)).toEqual({
+      first_name: "Max",
+      last_name: "Mustermann",
+      clinical_data: { date_of_birth: "1985-12-10", diagnosis: "F33.1" }
+    });
+  });
+
+  it("patches partial patient updates and deletes by encoded id", async () => {
+    await updatePatient("patient 1", { first_name: "Erika", clinical_features: { phq9: 9 } });
+    const [patchUrl, patchInit] = fetchMock.mock.calls[0] as FetchArgs;
+    expect(patchUrl).toBe("/api/patients/patient%201");
+    expect(patchInit?.method).toBe("PATCH");
+    expect(JSON.parse(patchInit?.body as string)).toEqual({
+      first_name: "Erika",
+      clinical_features: { phq9: 9 }
+    });
+
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
+    await deletePatient("patient 1");
+    const [deleteUrl, deleteInit] = fetchMock.mock.calls[1] as FetchArgs;
+    expect(deleteUrl).toBe("/api/patients/patient%201");
+    expect(deleteInit?.method).toBe("DELETE");
+  });
+
+  it("reads a route's resolved patient inputs", async () => {
+    const inputs = {
+      route_id: "risk-demo",
+      patient_id: "p1",
+      values: { phq9: 12 },
+      missing: [],
+      sources: { phq9: { kind: "patient_feature", id: "phq9" } }
+    };
+    fetchMock.mockResolvedValueOnce(jsonResponse(inputs));
+
+    await expect(fetchPatientRouteInputs("p1", "risk demo")).resolves.toEqual(inputs);
+    expect(fetchMock.mock.calls[0][0]).toBe(
+      "/api/patients/p1/routes/risk%20demo/inputs"
+    );
+  });
+
+  it("exposes 404 as a not-found ApiError", async () => {
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({ detail: "Route does not declare patient input mappings." }, 404)
+    );
+
+    const error = await fetchPatientRouteInputs("p1", "legacy").catch((caught) => caught);
+    expect(isNotFoundError(error)).toBe(true);
+    expect(error.status).toBe(404);
   });
 });
 

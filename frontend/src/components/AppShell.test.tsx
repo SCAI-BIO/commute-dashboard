@@ -12,7 +12,13 @@ const routes = [riskRoute, survivalRoute];
 function renderShell(props: Partial<Parameters<typeof AppShell>[0]> = {}) {
   return render(
     <ThemeProvider>
-      <AppShell routes={routes} onNavigate={vi.fn()} {...props}>
+      <AppShell
+        routes={routes}
+        routeDiscoveryStatus="ready"
+        onNavigatePatients={vi.fn()}
+        onNavigateRoute={vi.fn()}
+        {...props}
+      >
         <p>Body content</p>
       </AppShell>
     </ThemeProvider>
@@ -34,16 +40,85 @@ describe("AppShell", () => {
   });
 
   it("navigates with the route id when a nav item is clicked", () => {
-    const onNavigate = vi.fn();
-    renderShell({ onNavigate });
+    const onNavigateRoute = vi.fn();
+    renderShell({ onNavigateRoute });
     fireEvent.click(screen.getByRole("button", { name: "Survival demo" }));
-    expect(onNavigate).toHaveBeenCalledWith("survival-demo");
+    expect(onNavigateRoute).toHaveBeenCalledWith("survival-demo");
   });
 
   it("marks the active route with aria-current", () => {
-    renderShell({ activeRouteId: "survival-demo" });
+    renderShell({ activeRouteId: "survival-demo", activeSection: "route" });
     expect(screen.getByRole("button", { name: "Survival demo" })).toHaveAttribute("aria-current", "page");
     expect(screen.getByRole("button", { name: "Risk demo" })).not.toHaveAttribute("aria-current");
+  });
+
+  it("navigates to the patient list and marks it active", () => {
+    const onNavigatePatients = vi.fn();
+    renderShell({ onNavigatePatients, activeSection: "patients" });
+    fireEvent.click(screen.getByRole("button", { name: "Patients" }));
+    expect(onNavigatePatients).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button", { name: "Patients" })).toHaveAttribute("aria-current", "page");
+  });
+
+  it("shows the selected patient and a link to the profile", () => {
+    const onNavigatePatient = vi.fn();
+    renderShell({
+      selectedPatientId: "patient-max",
+      selectedPatientName: "Max Mustermann",
+      onNavigatePatient
+    });
+    expect(screen.getByText("Max Mustermann")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "View profile" }));
+    expect(onNavigatePatient).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the patient prompt and route loading/error/empty states", () => {
+    const { rerender } = renderShell();
+    expect(screen.getByText(/None\. Choose a patient/)).toBeInTheDocument();
+
+    rerender(
+      <ThemeProvider>
+        <AppShell
+          routes={[]}
+          routeDiscoveryStatus="loading"
+          onNavigatePatients={vi.fn()}
+          onNavigateRoute={vi.fn()}
+        >
+          <p>Body content</p>
+        </AppShell>
+      </ThemeProvider>
+    );
+    expect(screen.getByText("Loading routes…")).toBeInTheDocument();
+
+    rerender(
+      <ThemeProvider>
+        <AppShell
+          routes={[]}
+          routeDiscoveryStatus="error"
+          routeDiscoveryError="connection refused"
+          onRetryRoutes={vi.fn()}
+          onNavigatePatients={vi.fn()}
+          onNavigateRoute={vi.fn()}
+        >
+          <p>Body content</p>
+        </AppShell>
+      </ThemeProvider>
+    );
+    expect(screen.getByText("connection refused")).toBeInTheDocument();
+
+    rerender(
+      <ThemeProvider>
+        <AppShell
+          routes={[]}
+          routeDiscoveryStatus="ready"
+          onNavigatePatients={vi.fn()}
+          onNavigateRoute={vi.fn()}
+        >
+          <p>Body content</p>
+        </AppShell>
+      </ThemeProvider>
+    );
+    expect(screen.getByText("No prediction routes are enabled.")).toBeInTheDocument();
   });
 
   it("only renders the sign-out control when onLogout is supplied", () => {
@@ -72,6 +147,5 @@ describe("AppShell", () => {
     expect(screen.queryByText("Scientific View")).not.toBeInTheDocument();
     expect(screen.queryByText("Patient View")).not.toBeInTheDocument();
     expect(screen.queryByText("Patient Overview")).not.toBeInTheDocument();
-    expect(screen.queryByText("Add New Patient")).not.toBeInTheDocument();
   });
 });

@@ -1,5 +1,7 @@
 import type {
   OutputBlock,
+  PatientRecord,
+  PatientRouteInputs,
   PredictionEnvelope,
   PredictionRoute,
   PredictionRoutesResponse
@@ -271,13 +273,10 @@ export function makeEnvelope(
 }
 
 export function makeEntry(
-  route: PredictionRoute,
+  _route?: PredictionRoute,
   overrides: Partial<RouteEntry> = {}
 ): RouteEntry {
-  const values: Record<string, number> = {};
-  for (const feature of route.features) values[feature.id] = feature.default;
   return {
-    values,
     prediction: null,
     explanation: null,
     predictionStatus: "idle",
@@ -286,4 +285,79 @@ export function makeEntry(
     explanationError: null,
     ...overrides
   };
+}
+
+export const maxPatient: PatientRecord = {
+  id: "patient-max",
+  clinician_id: "clinician-demo",
+  first_name: "Max",
+  last_name: "Mustermann",
+  clinical_data: {
+    date_of_birth: "1985-12-10",
+    diagnosis: "F33.1 — Major depressive disorder, recurrent, moderate",
+    clinical_features: {
+      sex_at_birth: 1,
+      phq9: 18,
+      months_since_covid: 12,
+      bmi: 27.5
+    },
+    genetics: {},
+    proteomics: {}
+  },
+  created_at: "2026-01-01T10:00:00Z",
+  updated_at: "2026-01-02T10:00:00Z"
+};
+
+export const erikaPatient: PatientRecord = {
+  ...maxPatient,
+  id: "patient-erika",
+  first_name: "Erika",
+  last_name: "Mustermann",
+  clinical_data: {
+    ...maxPatient.clinical_data,
+    date_of_birth: "1990-04-02",
+    clinical_features: { sex_at_birth: 0, phq9: 9 }
+  },
+  updated_at: "2026-01-03T10:00:00Z"
+};
+
+export function makePatient(overrides: Partial<PatientRecord> = {}): PatientRecord {
+  return {
+    ...maxPatient,
+    ...overrides,
+    clinical_data: {
+      ...maxPatient.clinical_data,
+      ...(overrides.clinical_data ?? {})
+    }
+  };
+}
+
+export function makeRouteInputs(
+  routeId: string,
+  patientId: string,
+  values: Record<string, unknown>,
+  overrides: Partial<PatientRouteInputs> = {}
+): PatientRouteInputs {
+  return {
+    route_id: routeId,
+    patient_id: patientId,
+    values,
+    missing: [],
+    sources: Object.fromEntries(
+      Object.keys(values).map((featureId) => [
+        featureId,
+        { kind: "patient_feature", id: featureId }
+      ])
+    ),
+    ...overrides
+  };
+}
+
+/** Resolver inputs for the shared risk route fixture. */
+export function riskInputs(patientId = maxPatient.id): PatientRouteInputs {
+  return makeRouteInputs("risk-demo", patientId, {
+    phq9: 12,
+    adherence: 75,
+    dose: 100
+  });
 }

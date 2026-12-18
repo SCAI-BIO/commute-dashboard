@@ -10,22 +10,13 @@ import {
 } from "../api";
 import type { DiscoveryState, RouteEntries, RouteEntry } from "../types";
 
-function toNumericDefault(value: unknown): number {
-  return typeof value === "number" && Number.isFinite(value) ? value : 0;
+/** Stable key for one patient's view of a route. */
+export function routeEntryKey(patientId: string, routeId: string): string {
+  return `${patientId}::${routeId}`;
 }
 
-/** Seed a route's form from its declared feature defaults. */
-export function featureDefaults(route: PredictionRoute): Record<string, number> {
-  const values: Record<string, number> = {};
-  for (const feature of route.features ?? []) {
-    values[feature.id] = toNumericDefault(feature.default);
-  }
-  return values;
-}
-
-export function createRouteEntry(route: PredictionRoute): RouteEntry {
+export function createRouteEntry(): RouteEntry {
   return {
-    values: featureDefaults(route),
     prediction: null,
     explanation: null,
     predictionStatus: "idle",
@@ -33,23 +24,6 @@ export function createRouteEntry(route: PredictionRoute): RouteEntry {
     error: null,
     explanationError: null
   };
-}
-
-/**
- * Keep state isolated per route while still tolerating a discovery refresh that
- * adds/removes features: known values survive, new features pick up defaults.
- */
-function syncValues(
-  route: PredictionRoute,
-  previous: Record<string, number>
-): Record<string, number> {
-  const values = featureDefaults(route);
-  for (const feature of route.features ?? []) {
-    if (Object.prototype.hasOwnProperty.call(previous, feature.id)) {
-      values[feature.id] = previous[feature.id];
-    }
-  }
-  return values;
 }
 
 function normalizeEndpoint(value: unknown): string | null {
@@ -160,8 +134,9 @@ function errorMessage(error: unknown, fallback: string): string {
 }
 
 /**
- * Fetches route discovery once (per auth session) and owns all per-route form,
- * predict, and explain state in memory.
+ * Fetches route discovery once (per auth session) and owns prediction/explain
+ * state for each (patient, route) pair. Patient inputs are not stored here:
+ * they are resolved by the backend for the selected patient.
  */
 export function usePredictionRoutes(enabled: boolean) {
   const [discovery, setDiscovery] = useState<DiscoveryState>(
@@ -173,14 +148,15 @@ export function usePredictionRoutes(enabled: boolean) {
   const entriesRef = useRef(entries);
   entriesRef.current = entries;
 
-  // Incremented whenever a route's inputs change, so an in-flight response for
-  // older values can never overwrite the page.
+  // Incremented whenever a patient/route's resolved inputs change or a new
+  // request starts, so an in-flight response for older inputs is dropped.
   const versionsRef = useRef<Record<string, number>>({});
 
   useEffect(() => {
     if (!enabled) {
       setDiscovery({ status: "idle" });
       setEntries({});
+      versionsRef.current = {};
       return;
     }
 
@@ -199,16 +175,6 @@ export function usePredictionRoutes(enabled: boolean) {
           null;
 
         setDiscovery({ status: "ready", routes, defaultRouteId });
-        setEntries((previous) => {
-          const next: RouteEntries = {};
-          for (const route of routes) {
-            const existing = previous[route.id];
-            next[route.id] = existing
-              ? { ...existing, values: syncValues(route, existing.values) }
-              : createRouteEntry(route);
-          }
-          return next;
-        });
       })
       .catch((error: unknown) => {
         if (!isMounted) return;
@@ -227,89 +193,36 @@ export function usePredictionRoutes(enabled: boolean) {
     setReloadKey((key) => key + 1);
   }, []);
 
-  const updateValue = useCallback(
-    (routeId: string, featureId: string, value: number) => {
-      versionsRef.current[routeId] = (versionsRef.current[routeId] ?? 0) + 1;
-      setEntries((previous) => {
-        const entry = previous[routeId];
-        if (!entry) return previous;
-        return {
-          ...previous,
-          [routeId]: {
-            ...entry,
-            values: { ...entry.values, [featureId]: value },
-            // An input edit invalidates any previously displayed result.
-            prediction: null,
-            explanation: null,
-            predictionStatus: "idle",
-            explainStatus: "idle",
-            error: null,
-            explanationError: null
-          }
-        };
-      });
-    },
-    []
-  );
-
-  const resetValues = useCallback((route: PredictionRoute) => {
-    versionsRef.current[route.id] = (versionsRef.current[route.id] ?? 0) + 1;
+  /** Drop any displayed result and invalidate in-flight requests for one key. */
+  const clearResult = useCallback((patientId: string, routeId: string) => {
+    const key = routeEntryKey(patientId, routeId);
+    versionsRef.current[key] = (versionsRef.current[key] ?? 0) + 1;
     setEntries((previous) => {
-      const entry = previous[route.id];
-      if (!entry) return previous;
-      return {
-        ...previous,
-        [route.id]: {
-          ...entry,
-          values: featureDefaults(route),
-          prediction: null,
-          explanation: null,
-          predictionStatus: "idle",
-          explainStatus: "idle",
-          error: null,
-          explanationError: null
-        }
-      };
+      if (!(key in previous)) return previous;
+      return { ...previous, [key]: createRouteEntry() };
     });
   }, []);
 
-  const predict = useCallback(async (route: PredictionRoute) => {
-    const entry = entriesRef.current[route.id];
-    if (!entry || entry.predictionStatus === "loading") return;
+  const predict = useCallback(
+    async (route: PredictionRoute, patientId: string, values: Record<string, number>) => {
+      const key = routeEntryKey(patientId, route.id);
+      const entry = entriesRef.current[key];
+      if (entry?.predictionStatus === "loading") return;
 
-    const values = { ...entry.values };
-    const version = versionsRef.current[route.id] ?? 0;
+      const version = versionsRef.current[key] ?? 0;
 
-    setEntries((previous) => {
-      const current = previous[route.id];
-      if (!current) return previous;
-      return {
+      setEntries((previous) => ({
         ...previous,
-        [route.id]: { ...current, predictionStatus: "loading", error: null }
-      };
-    });
+        [key]: { ...(previous[key] ?? createRouteEntry()), predictionStatus: "loading", error: null }
+      }));
 
-    try {
-      const response = normalizeEnvelope(await predictRoute(route, values), route);
-      if ((versionsRef.current[route.id] ?? 0) !== version) {
-        // Inputs changed while the request was in flight; drop the stale result.
-        setEntries((previous) => {
-          const current = previous[route.id];
-          if (!current) return previous;
-          return {
-            ...previous,
-            [route.id]: { ...current, predictionStatus: "idle" }
-          };
-        });
-        return;
-      }
-      setEntries((previous) => {
-        const current = previous[route.id];
-        if (!current) return previous;
-        return {
+      try {
+        const response = normalizeEnvelope(await predictRoute(route, values), route);
+        if ((versionsRef.current[key] ?? 0) !== version) return;
+        setEntries((previous) => ({
           ...previous,
-          [route.id]: {
-            ...current,
+          [key]: {
+            ...(previous[key] ?? createRouteEntry()),
             prediction: response,
             explanation: null,
             predictionStatus: "success",
@@ -317,90 +230,71 @@ export function usePredictionRoutes(enabled: boolean) {
             error: null,
             explanationError: null
           }
-        };
-      });
-    } catch (error: unknown) {
-      if ((versionsRef.current[route.id] ?? 0) !== version) return;
-      setEntries((previous) => {
-        const current = previous[route.id];
-        if (!current) return previous;
-        return {
+        }));
+      } catch (error: unknown) {
+        if ((versionsRef.current[key] ?? 0) !== version) return;
+        setEntries((previous) => ({
           ...previous,
-          [route.id]: {
-            ...current,
+          [key]: {
+            ...(previous[key] ?? createRouteEntry()),
             predictionStatus: "error",
             error: errorMessage(error, "Prediction request failed.")
           }
-        };
-      });
-    }
-  }, []);
-
-  const explain = useCallback(async (route: PredictionRoute) => {
-    const entry = entriesRef.current[route.id];
-    if (!entry || entry.explainStatus === "loading") return;
-
-    const values = { ...entry.values };
-    const version = versionsRef.current[route.id] ?? 0;
-
-    setEntries((previous) => {
-      const current = previous[route.id];
-      if (!current) return previous;
-      return {
-        ...previous,
-        [route.id]: { ...current, explainStatus: "loading", explanationError: null }
-      };
-    });
-
-    try {
-      const response = normalizeEnvelope(await explainRoute(route, values), route);
-      if ((versionsRef.current[route.id] ?? 0) !== version) {
-        setEntries((previous) => {
-          const current = previous[route.id];
-          if (!current) return previous;
-          return {
-            ...previous,
-            [route.id]: { ...current, explainStatus: "idle" }
-          };
-        });
-        return;
+        }));
       }
-      setEntries((previous) => {
-        const current = previous[route.id];
-        if (!current) return previous;
-        return {
+    },
+    []
+  );
+
+  const explain = useCallback(
+    async (route: PredictionRoute, patientId: string, values: Record<string, number>) => {
+      const key = routeEntryKey(patientId, route.id);
+      const entry = entriesRef.current[key];
+      if (entry?.explainStatus === "loading") return;
+
+      const version = versionsRef.current[key] ?? 0;
+
+      setEntries((previous) => ({
+        ...previous,
+        [key]: {
+          ...(previous[key] ?? createRouteEntry()),
+          explainStatus: "loading",
+          explanationError: null
+        }
+      }));
+
+      try {
+        const response = normalizeEnvelope(await explainRoute(route, values), route);
+        if ((versionsRef.current[key] ?? 0) !== version) return;
+        setEntries((previous) => ({
           ...previous,
-          [route.id]: {
-            ...current,
+          [key]: {
+            ...(previous[key] ?? createRouteEntry()),
             explanation: response,
             explainStatus: "success",
             explanationError: null
           }
-        };
-      });
-    } catch (error: unknown) {
-      if ((versionsRef.current[route.id] ?? 0) !== version) return;
-      setEntries((previous) => {
-        const current = previous[route.id];
-        if (!current) return previous;
-        return {
+        }));
+      } catch (error: unknown) {
+        if ((versionsRef.current[key] ?? 0) !== version) return;
+        setEntries((previous) => ({
           ...previous,
-          [route.id]: {
-            ...current,
+          [key]: {
+            ...(previous[key] ?? createRouteEntry()),
             explainStatus: "error",
             explanationError: errorMessage(error, "Explanation request failed.")
           }
-        };
-      });
-    }
-  }, []);
+        }));
+      }
+    },
+    []
+  );
 
   return {
     discovery,
     entries,
     retry,
-    updateValue,
-    resetValues,
+    clearResult,
     predict,
     explain
   };
