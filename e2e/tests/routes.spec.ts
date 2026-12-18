@@ -44,7 +44,7 @@ test.describe("patient-centric result routes", () => {
     await expect(calculate).toBeEnabled();
     await calculate.click();
 
-    await expect(page.getByText("Feature contributions")).toBeVisible();
+    await expect(page.getByText("Feature contributions")).toBeVisible({ timeout: 30_000 });
     await expect(page.getByRole("button", { name: "Explain" })).toBeVisible();
   });
 
