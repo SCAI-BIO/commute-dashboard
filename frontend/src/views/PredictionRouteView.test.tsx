@@ -13,6 +13,7 @@ import {
   maxPatient,
   riskInputs,
   riskRoute,
+  shapBlock,
   survivalRoute
 } from "../test/fixtures";
 import { PredictionRouteView } from "./PredictionRouteView";
@@ -72,18 +73,19 @@ describe("PredictionRouteView", () => {
     expect(screen.queryByText("Depression symptom score.")).not.toBeInTheDocument();
   });
 
-  it("calculates with exactly the resolved patient values", async () => {
+  it("calculates automatically with exactly the resolved patient values", async () => {
     installInputsFetch(riskInputs());
     const onCalculate = vi.fn();
     renderView(riskRoute, makeEntry(riskRoute), { onCalculate });
 
     await screen.findByText("Resolved from the patient record");
-    fireEvent.click(screen.getByRole("button", { name: "Calculate" }));
-
-    expect(onCalculate).toHaveBeenCalledWith({ phq9: 12, adherence: 75, dose: 100 });
+    await waitFor(() =>
+      expect(onCalculate).toHaveBeenCalledWith({ phq9: 12, adherence: 75, dose: 100 })
+    );
+    expect(screen.queryByRole("button", { name: "Calculate" })).not.toBeInTheDocument();
   });
 
-  it("lists missing required inputs, links to the profile, and disables Calculate", async () => {
+  it("lists missing required inputs, links to the profile, and does not calculate", async () => {
     installInputsFetch(
       makeRouteInputs(
         "risk-demo",
@@ -99,12 +101,14 @@ describe("PredictionRouteView", () => {
       )
     );
     const onEditPatient = vi.fn();
-    renderView(riskRoute, makeEntry(riskRoute), { onEditPatient });
+    const onCalculate = vi.fn();
+    renderView(riskRoute, makeEntry(riskRoute), { onEditPatient, onCalculate });
 
     expect(await screen.findByText("Missing inputs")).toBeInTheDocument();
     expect(screen.getByText("Adherence")).toBeInTheDocument();
     expect(screen.getByText("required")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Calculate" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Calculate" })).not.toBeInTheDocument();
+    expect(onCalculate).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole("button", { name: "Edit patient profile" }));
     expect(onEditPatient).toHaveBeenCalledTimes(1);
@@ -130,7 +134,7 @@ describe("PredictionRouteView", () => {
 
     expect(await screen.findByText(/optional; no value resolved/)).toBeInTheDocument();
     // /predict requires every declared feature; the view does not substitute a default.
-    expect(screen.getByRole("button", { name: "Calculate" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Calculate" })).not.toBeInTheDocument();
     expect(onCalculate).not.toHaveBeenCalled();
   });
 
@@ -163,7 +167,7 @@ describe("PredictionRouteView", () => {
     expect(attempts).toBe(2);
   });
 
-  it("disables Calculate while inputs are loading", () => {
+  it("does not render a calculate action while inputs are loading", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(() => new Promise<Response>(() => {}))
@@ -225,13 +229,26 @@ describe("PredictionRouteView", () => {
     expect(await screen.findByText("This route returned no outputs for these inputs.")).toBeInTheDocument();
   });
 
-  it("shows and calls the explain action based on route capability", async () => {
+  it("places the explain action below the SHAP output and calls it", async () => {
     installInputsFetch(riskInputs());
     const onExplain = vi.fn();
-    renderView(riskRoute, makeEntry(riskRoute), { onExplain });
+    renderView(
+      riskRoute,
+      makeEntry(riskRoute, {
+        prediction: makeEnvelope("risk-demo", [classificationBlock, shapBlock]),
+        predictionStatus: "success"
+      }),
+      { onExplain }
+    );
 
     await screen.findByText("Resolved from the patient record");
-    fireEvent.click(screen.getByRole("button", { name: "Explain" }));
+    const shapTitle = screen.getByText("Feature contributions");
+    const explainButton = screen.getByRole("button", { name: "Explain" });
+    expect(
+      shapTitle.compareDocumentPosition(explainButton) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+
+    fireEvent.click(explainButton);
     expect(onExplain).toHaveBeenCalledWith({ phq9: 12, adherence: 75, dose: 100 });
   });
 
@@ -289,10 +306,14 @@ describe("PredictionRouteView", () => {
     expect(onCalculate).toHaveBeenCalledTimes(1);
   });
 
-  it("refetches resolver inputs and invalidates stale results when the patient changes", async () => {
+  it("refetches resolver inputs, invalidates stale results, and recalculates when the patient changes", async () => {
     installInputsFetch(riskInputs());
     const onInvalidateResult = vi.fn();
-    const { rerender } = renderView(riskRoute, makeEntry(riskRoute), { onInvalidateResult });
+    const onCalculate = vi.fn();
+    const { rerender } = renderView(riskRoute, makeEntry(riskRoute), {
+      onInvalidateResult,
+      onCalculate
+    });
     await screen.findByText("Resolved from the patient record");
 
     const erika = makePatient({ id: "patient-erika", first_name: "Erika" });
@@ -304,7 +325,7 @@ describe("PredictionRouteView", () => {
         patient={erika}
         entry={makeEntry(riskRoute, { predictionStatus: "success" })}
         onEditPatient={vi.fn()}
-        onCalculate={vi.fn()}
+        onCalculate={onCalculate}
         onExplain={vi.fn()}
         onInvalidateResult={onInvalidateResult}
       />
@@ -312,5 +333,22 @@ describe("PredictionRouteView", () => {
 
     expect(await screen.findByText("9 points")).toBeInTheDocument();
     expect(onInvalidateResult).toHaveBeenCalledWith(erika.id, "risk-demo");
+
+    // The app clears the old result; the view then recalculates automatically
+    // with the new patient's resolved inputs.
+    rerender(
+      <PredictionRouteView
+        route={riskRoute}
+        patient={erika}
+        entry={makeEntry(riskRoute)}
+        onEditPatient={vi.fn()}
+        onCalculate={onCalculate}
+        onExplain={vi.fn()}
+        onInvalidateResult={onInvalidateResult}
+      />
+    );
+    await waitFor(() =>
+      expect(onCalculate).toHaveBeenCalledWith({ phq9: 9, adherence: 90, dose: 50 })
+    );
   });
 });

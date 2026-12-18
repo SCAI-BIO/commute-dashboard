@@ -134,7 +134,7 @@ describe("App", () => {
     });
   });
 
-  it("calculates with the resolver values and renders the route outputs", async () => {
+  it("runs the prediction automatically with the resolver values and renders the route outputs", async () => {
     openRiskRoute();
     const fetchMock = installFetchMock({ authEnabled: false });
     render(<App />);
@@ -144,16 +144,17 @@ describe("App", () => {
 
     // No per-route form controls: only the resolved values are shown.
     expect(screen.getByRole("main").querySelectorAll("input, select, textarea")).toHaveLength(0);
+    expect(screen.queryByRole("button", { name: "Calculate" })).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Calculate" }));
     expect(await screen.findByText("68.0%")).toBeInTheDocument();
-
-    const predictCall = fetchMock.mock.calls.find((call) =>
-      (call[0] as string).endsWith(riskRoute.endpoints.predict)
-    );
-    expect(predictCall).toBeDefined();
-    expect(JSON.parse((predictCall?.[1] as RequestInit).body as string)).toEqual({
-      features: { phq9: 12, adherence: 75, dose: 100 }
+    await waitFor(() => {
+      const predictCall = fetchMock.mock.calls.find((call) =>
+        (call[0] as string).endsWith(riskRoute.endpoints.predict)
+      );
+      expect(predictCall).toBeDefined();
+      expect(JSON.parse((predictCall?.[1] as RequestInit).body as string)).toEqual({
+        features: { phq9: 12, adherence: 75, dose: 100 }
+      });
     });
     expect(screen.getByText("Feature contributions")).toBeInTheDocument();
   });
@@ -164,7 +165,6 @@ describe("App", () => {
     render(<App />);
 
     await screen.findByText("Resolved from the patient record");
-    fireEvent.click(screen.getByRole("button", { name: "Calculate" }));
     expect(await screen.findByText("68.0%")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Explain" }));

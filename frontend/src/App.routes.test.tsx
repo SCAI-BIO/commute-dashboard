@@ -219,8 +219,8 @@ describe("App patient-centric routing", () => {
 
     expect(await screen.findByText("Resolved from the patient record")).toBeInTheDocument();
     expect(screen.getByText("12 points")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Calculate" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Explain" })).toBeInTheDocument();
+    // Results run automatically; there is no per-route calculate action.
+    expect(screen.queryByRole("button", { name: "Calculate" })).not.toBeInTheDocument();
     const main = screen.getByRole("main");
     expect(main.querySelectorAll("input, select, textarea")).toHaveLength(0);
     expect(screen.queryByRole("button", { name: /Reset/ })).not.toBeInTheDocument();

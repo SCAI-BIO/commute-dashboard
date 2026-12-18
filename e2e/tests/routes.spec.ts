@@ -36,14 +36,11 @@ test.describe("patient-centric result routes", () => {
     await expect(page.getByText("Resolved from the patient record")).toBeVisible();
     await expect(page.getByText(/PHQ-9/)).toBeVisible();
     // The route's legacy medication/adherence features resolve from explicit
-    // network defaults, not from a per-route form.
+    // resolver defaults, not from a per-route form.
     await expect(page.getByText(/Sertraline dose/)).toBeVisible();
     await expect(page.getByRole("slider")).toHaveCount(0);
-
-    const calculate = page.getByRole("button", { name: "Calculate" });
-    await expect(calculate).toBeEnabled();
-    await calculate.click();
-
+    // Predictions run automatically; Explain sits below the SHAP output.
+    await expect(page.getByRole("button", { name: "Calculate" })).toHaveCount(0);
     await expect(page.getByText("Feature contributions")).toBeVisible({ timeout: 30_000 });
     await expect(page.getByRole("button", { name: "Explain" })).toBeVisible();
   });

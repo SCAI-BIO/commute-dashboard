@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useCallback, useEffect, useRef } from "react";
 
 import type { PatientRecord, PredictionRoute } from "../api";
 import { Card } from "../components/Card";
@@ -64,6 +64,7 @@ export function PredictionRouteView({
     Boolean(route.endpoints?.explain) ||
     (route.outputs ?? []).some((output) => output.type === "text_explanation");
 
+  const hasFeatures = (route.features ?? []).length > 0;
   const inputsReady = inputsState.status === "ready";
   const missing = inputsState.status === "ready" ? inputsState.inputs.missing : [];
   const requiredMissing = missing.filter((item) => item.required);
@@ -76,15 +77,24 @@ export function PredictionRouteView({
           Object.prototype.hasOwnProperty.call(inputValues, feature.id)
         )
       : [];
-  const canCalculate =
-    inputsReady && missing.length === 0 && !isPredicting && !isExplaining;
+  const canRunPrediction =
+    !isPredicting &&
+    !isExplaining &&
+    (!hasFeatures || (inputsReady && missing.length === 0));
 
-  const calculate = () => {
-    if (!inputsReady || inputsState.status !== "ready") return;
-    onCalculate(resolvedValuesForRoute(route, inputsState.inputs));
-  };
+  const runPrediction = useCallback(() => {
+    if (hasFeatures) {
+      if (inputsState.status !== "ready" || missing.length > 0) return;
+      onCalculate(resolvedValuesForRoute(route, inputsState.inputs));
+      return;
+    }
+    onCalculate({});
+  }, [hasFeatures, inputsState, missing.length, onCalculate, route]);
+
   const explain = () => {
-    if (!inputsReady || inputsState.status !== "ready") return;
+    if (!inputsReady || inputsState.status !== "ready" || missing.length > 0) {
+      return;
+    }
     onExplain(resolvedValuesForRoute(route, inputsState.inputs));
   };
 
@@ -94,6 +104,26 @@ export function PredictionRouteView({
     envelope !== null &&
     envelope.outputs.length === 0 &&
     (route.outputs ?? []).length === 0;
+
+  // Results belong to the resolved patient inputs. Run the route
+  // automatically once those inputs are available, and again after the
+  // profile changes invalidate the previous result. The signature guard keeps
+  // StrictMode double-invocation and unrelated re-renders from re-posting.
+  const autoRunRef = useRef<string | null>(null);
+  const autoRunKey = `${patient.id}::${route.id}::${signature ?? "no-inputs"}`;
+  useEffect(() => {
+    if (!canRunPrediction) return;
+    if (entry.predictionStatus !== "idle" || entry.prediction !== null) return;
+    if (autoRunRef.current === autoRunKey) return;
+    autoRunRef.current = autoRunKey;
+    runPrediction();
+  }, [
+    autoRunKey,
+    canRunPrediction,
+    entry.prediction,
+    entry.predictionStatus,
+    runPrediction
+  ]);
 
   return (
     <div className="space-y-4">
@@ -115,20 +145,10 @@ export function PredictionRouteView({
           </p>
         )}
 
-        {(route.features ?? []).length === 0 ? (
-          <div className="space-y-4">
-            <p className="text-sm text-slate-500 dark:text-slate-400">
-              This route requires no patient inputs.
-            </p>
-            <button
-              type="button"
-              onClick={() => onCalculate({})}
-              disabled={isPredicting || isExplaining}
-              className="bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-sm font-semibold px-6 py-2.5 rounded-lg hover:bg-slate-700 dark:hover:bg-slate-300 disabled:opacity-50 transition-colors"
-            >
-              {isPredicting ? "Calculating…" : "Calculate"}
-            </button>
-          </div>
+        {!hasFeatures ? (
+          <p className="text-sm text-slate-500 dark:text-slate-400">
+            This route requires no patient inputs and runs automatically.
+          </p>
         ) : inputsState.status === "loading" || inputsState.status === "idle" ? (
           <p role="status" className="text-sm text-slate-500 dark:text-slate-400">
             Loading resolved patient inputs…
@@ -218,26 +238,11 @@ export function PredictionRouteView({
               </section>
             )}
 
-            <div className="mt-6 flex flex-wrap items-center gap-3">
-              <button
-                type="button"
-                onClick={calculate}
-                disabled={!canCalculate}
-                className="bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-sm font-semibold px-6 py-2.5 rounded-lg hover:bg-slate-700 dark:hover:bg-slate-300 disabled:opacity-50 transition-colors"
-              >
-                {isPredicting ? "Calculating…" : "Calculate"}
-              </button>
-              {canExplain && (
-                <button
-                  type="button"
-                  onClick={explain}
-                  disabled={!canCalculate || isExplaining}
-                  className="border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-300 text-sm font-semibold px-5 py-2.5 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-600 disabled:opacity-50 transition-colors"
-                >
-                  {isExplaining ? "Explaining…" : "Explain"}
-                </button>
-              )}
-            </div>
+            {missing.length === 0 && (
+              <p className="mt-4 text-xs text-slate-500 dark:text-slate-400">
+                The prediction updates automatically when the patient profile changes.
+              </p>
+            )}
           </>
         )}
       </Card>
@@ -256,8 +261,8 @@ export function PredictionRouteView({
           <span>{entry.error}</span>
           <button
             type="button"
-            onClick={calculate}
-            disabled={!canCalculate}
+            onClick={runPrediction}
+            disabled={!canRunPrediction}
             className="border border-red-300 dark:border-red-800 rounded-lg px-3 py-1.5 text-xs font-semibold disabled:opacity-50"
           >
             Retry
@@ -271,12 +276,6 @@ export function PredictionRouteView({
         </p>
       )}
 
-      {entry.predictionStatus === "idle" && envelope === null && inputsReady && missing.length === 0 && (
-        <p className="text-sm text-slate-500 dark:text-slate-400">
-          Select Calculate to run this prediction route with the patient’s resolved inputs.
-        </p>
-      )}
-
       {isEmptyOutput && (
         <p role="status" className="text-sm text-slate-500 dark:text-slate-400">
           This route returned no outputs for these inputs.
@@ -284,6 +283,24 @@ export function PredictionRouteView({
       )}
 
       <OutputList route={route} envelope={envelope} />
+
+      {canExplain && envelope !== null && (
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            onClick={explain}
+            disabled={!canRunPrediction || isExplaining}
+            className="border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-300 text-sm font-semibold px-5 py-2.5 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-600 disabled:opacity-50 transition-colors"
+          >
+            {isExplaining ? "Explaining…" : "Explain"}
+          </button>
+          {isExplaining && (
+            <span role="status" className="text-sm text-slate-500 dark:text-slate-400">
+              Generating explanation…
+            </span>
+          )}
+        </div>
+      )}
 
       {envelope?.warnings && envelope.warnings.length > 0 && (
         <ul className="space-y-1 text-xs text-amber-700 dark:text-amber-300">
