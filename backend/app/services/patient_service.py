@@ -1,7 +1,12 @@
 from datetime import date
 from typing import Any
 
-from ..io.feature_loader import get_features_by_id, get_model_feature_order, validate_feature_values
+from ..domain.patient_features import (
+    PatientFeatureValidationError,
+    derived_age_bounds,
+    validate_patient_feature_values,
+)
+from ..io.feature_loader import get_model_feature_order, validate_feature_values
 from ..persistence.patient_repository import PatientRepository
 from ..persistence.patient_record import Patient, TreatmentPlan
 from ..schemas.patient_schema import (
@@ -16,6 +21,7 @@ from . import pgx_service
 from .errors import (
     InvalidGeneticsDataError,
     InvalidPatientDataError,
+    InvalidPatientFeatureUpdateError,
     MissingModelFeaturesError,
     PatientNotFoundError,
     TreatmentPlanNotFoundError,
@@ -24,10 +30,10 @@ from .errors import (
 
 def validate_patient_age(date_of_birth: date) -> None:
     age = age_on_date(date_of_birth)
-    age_feature = get_features_by_id()["age"]
-    if age < age_feature.params["min"] or age > age_feature.params["max"]:
+    minimum, maximum = derived_age_bounds()
+    if age < minimum or age > maximum:
         raise InvalidPatientDataError(
-            f"Derived age must be between {age_feature.params['min']} and {age_feature.params['max']}."
+            f"Derived age must be between {minimum:g} and {maximum:g}."
         )
 
 
@@ -39,12 +45,11 @@ class PatientService:
         clinical_data = payload.clinical_data
         validate_patient_age(clinical_data.date_of_birth)
         try:
-            clinical_features = validate_feature_values(
-                "clinical",
+            clinical_features = validate_patient_feature_values(
                 clinical_data.clinical_features,
                 include_defaults=True,
             )
-        except ValueError as exc:
+        except PatientFeatureValidationError as exc:
             raise InvalidPatientDataError(str(exc)) from exc
         try:
             genetics = pgx_service.validate_genetics(clinical_data.genetics)
@@ -71,7 +76,33 @@ class PatientService:
 
     def update_patient(self, clinician_id: str, patient_id: str, payload: PatientUpdate) -> Patient:
         patient = self.get_patient(clinician_id, patient_id)
-        return self._repository.update_patient(patient, payload.model_dump(exclude_unset=True))
+        patient_updates = payload.model_dump(
+            include={"first_name", "last_name"},
+            exclude_unset=True,
+        )
+        clinical_updates: dict[str, Any] = {}
+        if payload.date_of_birth is not None:
+            try:
+                validate_patient_age(payload.date_of_birth)
+            except InvalidPatientDataError as exc:
+                raise InvalidPatientFeatureUpdateError(str(exc)) from exc
+            clinical_updates["date_of_birth"] = payload.date_of_birth
+        if payload.diagnosis is not None:
+            clinical_updates["diagnosis"] = payload.diagnosis
+        if payload.clinical_features is not None:
+            try:
+                validated = validate_patient_feature_values(payload.clinical_features)
+            except PatientFeatureValidationError as exc:
+                raise InvalidPatientFeatureUpdateError(str(exc)) from exc
+            clinical_updates["clinical_features"] = {
+                **(patient.clinical_data.clinical_features or {}),
+                **validated,
+            }
+        return self._repository.update_patient_profile(
+            patient,
+            patient_updates=patient_updates,
+            clinical_updates=clinical_updates,
+        )
 
     def update_patient_genetics(
         self,

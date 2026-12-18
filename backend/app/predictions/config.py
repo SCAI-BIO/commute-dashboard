@@ -13,6 +13,8 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
+from .patient_inputs import PatientInputSource
+
 
 class RouteConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -25,6 +27,10 @@ class RouteConfig(BaseModel):
     default: bool = False
     provider: str = Field(min_length=1)
     config: dict[str, Any] = Field(default_factory=dict)
+    # Optional per-route patient input mapping. Its presence opts the route
+    # into the patient-centric resolver; absent means the route is not
+    # patient-centric (for example a legacy-only route).
+    patient_inputs: dict[str, PatientInputSource] | None = None
     rate_limits: dict[str, str] | None = None
 
     @field_validator("id", "label", "provider", mode="before")

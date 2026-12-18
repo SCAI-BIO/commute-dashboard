@@ -23,6 +23,7 @@ from .base import (
     InvalidFeatureValuesError,
     InvalidProviderConfigError,
     PredictionConfigurationError,
+    PredictionError,
     PredictionRoute,
     RouteContractError,
     RouteDescriptor,
@@ -32,6 +33,12 @@ from .base import (
 from .components import ComponentLoadError
 from .config import PredictionRoutesConfig, RouteConfig, load_prediction_routes_config
 from .features import validate_feature_values
+from .patient_inputs import (
+    PatientInputBridge,
+    PatientInputMappingError,
+    PatientInputResolution,
+    build_route_patient_input_bridge,
+)
 from .providers import ProviderRegistry, get_default_provider_registry
 
 
@@ -43,6 +50,7 @@ class BuiltRoute:
     config: RouteConfig
     route: PredictionRoute
     descriptor: RouteDescriptor
+    patient_inputs: PatientInputBridge | None = None
 
     @property
     def supports_explain(self) -> bool:
@@ -55,7 +63,7 @@ class PredictionRouteRegistry:
         self.providers = providers
         self._routes: dict[str, BuiltRoute] = {}
         self._order: list[str] = []
-        self._unavailable: dict[str, ComponentLoadError] = {}
+        self._unavailable: dict[str, PredictionError] = {}
         self._build()
 
     def _build(self) -> None:
@@ -101,18 +109,30 @@ class PredictionRouteRegistry:
                     f"'{route_config.id}': {exc}"
                 ) from exc
 
+            try:
+                patient_inputs = build_route_patient_input_bridge(
+                    route_config,
+                    route,
+                    descriptor,
+                )
+            except PatientInputMappingError as exc:
+                # An invalid patient input mapping isolates only this route,
+                # mirroring component-loading failures.
+                self._unavailable[route_config.id] = exc
+                continue
+
             self._routes[route_config.id] = BuiltRoute(
                 config=route_config,
                 route=route,
                 descriptor=descriptor,
+                patient_inputs=patient_inputs,
             )
             self._order.append(route_config.id)
 
     def get(self, route_id: str) -> BuiltRoute:
         if route_id in self._unavailable:
             raise RouteNotFoundError(
-                f"Prediction route '{route_id}' is unavailable because a required "
-                "component failed to load."
+                f"Prediction route '{route_id}' is unavailable: {self._unavailable[route_id]}"
             )
         try:
             return self._routes[route_id]
@@ -120,7 +140,7 @@ class PredictionRouteRegistry:
             raise RouteNotFoundError(f"Unknown prediction route '{route_id}'.") from exc
 
     def unavailable_routes(self) -> dict[str, str]:
-        """Return route ids isolated by component-loading failures and why."""
+        """Return route ids isolated by component-loading or mapping failures."""
 
         return {route_id: str(error) for route_id, error in self._unavailable.items()}
 
@@ -306,6 +326,16 @@ class PredictionRouteRegistry:
         normalized = self._validated_values(built, values)
         raw_outputs = built.route.predict(normalized)
         return self._envelope(built, normalized, self._validated_outputs(built, raw_outputs))
+
+    def resolve_patient_inputs(self, route_id: str, patient: Any) -> PatientInputResolution:
+        """Resolve a route's model-facing inputs from a patient, read-only."""
+
+        built = self._enabled_route(route_id)
+        if built.patient_inputs is None:
+            raise RouteNotFoundError(
+                f"Prediction route '{route_id}' does not declare patient input mappings."
+            )
+        return built.patient_inputs.resolve(patient)
 
     def explain(self, route_id: str, values: Any) -> PredictionEnvelope:
         built = self._enabled_route(route_id)

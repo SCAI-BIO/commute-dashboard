@@ -226,6 +226,13 @@ __marimo__/
 frontend/.vite/*
 .github/copilot-instructions.md
 
+# Backend model artifacts
+# Operator-supplied model components live in backend/models/<model-id>/ and must
+# never be committed to GitHub. Only the README placeholder is tracked, so CI and
+# release builds see a model-free directory.
+backend/models/*
+!backend/models/README.md
+
 # Mac specific files 
 .DS_Store
 AGENTS.md

@@ -68,9 +68,20 @@ def _service_not_found_error_response(
     return JSONResponse(status_code=404, content={"detail": str(exception)})
 
 
+def _service_bad_request_error_response(
+    _request: Request,
+    exception: errors.InvalidPatientFeatureUpdateError,
+) -> JSONResponse:
+    return JSONResponse(status_code=400, content={"detail": str(exception)})
+
+
 app.add_exception_handler(errors.InvalidPatientDataError, _service_validation_error_response)
 app.add_exception_handler(errors.MissingModelFeaturesError, _service_validation_error_response)
 app.add_exception_handler(errors.InvalidGeneticsDataError, _service_validation_error_response)
+app.add_exception_handler(
+    errors.InvalidPatientFeatureUpdateError,
+    _service_bad_request_error_response,
+)
 app.add_exception_handler(errors.PatientNotFoundError, _service_not_found_error_response)
 app.add_exception_handler(errors.TreatmentPlanNotFoundError, _service_not_found_error_response)
 app.add_middleware(
