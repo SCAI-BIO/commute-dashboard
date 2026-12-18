@@ -1,8 +1,13 @@
 import { useState } from "react";
-import type { DashboardApi } from "../hooks/useDashboard";
+
+interface LoginViewProps {
+  isLoginSubmitting: boolean;
+  loginError: string | null;
+  onLogin: (username: string, password: string) => void | Promise<void>;
+}
 
 /** Basic-auth gate shown when the backend reports that authentication is required. */
-export function LoginView({ dashboard }: { dashboard: DashboardApi }) {
+export function LoginView({ isLoginSubmitting, loginError, onLogin }: LoginViewProps) {
   const [username, setUsername] = useState("dashboard-user");
   const [password, setPassword] = useState("");
 
@@ -19,7 +24,7 @@ export function LoginView({ dashboard }: { dashboard: DashboardApi }) {
           onSubmit={(event) => {
             event.preventDefault();
             if (username.trim().length === 0) return;
-            void dashboard.attemptLogin(username, password);
+            void onLogin(username, password);
           }}
         >
           <label className="flex flex-col gap-1" htmlFor="dashboard-username">
@@ -30,7 +35,7 @@ export function LoginView({ dashboard }: { dashboard: DashboardApi }) {
               autoComplete="username"
               value={username}
               onChange={(event) => setUsername(event.target.value)}
-              disabled={dashboard.isLoginSubmitting}
+              disabled={isLoginSubmitting}
               className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-60"
               required
             />
@@ -44,20 +49,20 @@ export function LoginView({ dashboard }: { dashboard: DashboardApi }) {
               autoComplete="current-password"
               value={password}
               onChange={(event) => setPassword(event.target.value)}
-              disabled={dashboard.isLoginSubmitting}
+              disabled={isLoginSubmitting}
               className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-60"
               required
             />
           </label>
 
-          {dashboard.loginError && <p className="text-sm text-red-600">{dashboard.loginError}</p>}
+          {loginError && <p className="text-sm text-red-600">{loginError}</p>}
 
           <button
             type="submit"
-            disabled={dashboard.isLoginSubmitting}
+            disabled={isLoginSubmitting}
             className="bg-slate-900 text-white text-sm font-medium px-4 py-2 rounded-lg hover:bg-slate-700 disabled:opacity-50 transition-colors"
           >
-            {dashboard.isLoginSubmitting ? "Signing in…" : "Sign in"}
+            {isLoginSubmitting ? "Signing in…" : "Sign in"}
           </button>
         </form>
       </section>

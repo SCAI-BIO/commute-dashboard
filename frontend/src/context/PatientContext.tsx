@@ -1,29 +1,26 @@
 import { createContext, useContext } from "react";
+
 import type {
-  Patient,
-  PatientDemographics,
-  PatientGenetics,
-  PatientProfilePatch,
-  PatientProteomics
-} from "../domain/patient";
+  PatientCreatePayload,
+  PatientRecord,
+  PatientUpdatePayload
+} from "../api";
+import type { PatientsState } from "../hooks/usePatients";
 
 /**
- * Read/write surface for the shared patient model. Produced by useDashboard and
- * distributed via context so the sidebar, wizard and views all read one source.
+ * Shared patient state. The selected patient is the single source of truth for
+ * every route view: route inputs are resolved from this record by the backend.
  */
 export interface PatientApi {
-  patient: Patient;
-  /** Feature vector projection (what the model receives). */
-  featureValues: Record<string, number>;
-  /** Read a clinical value by feature id (known feature or captured extra). */
-  readFeature: (id: string) => number | undefined;
-  /** Write a clinical value; routed to the feature vector or extras by schema. */
-  writeFeature: (id: string, value: number) => void;
-  resetPatient: () => void;
-  updateDemographics: (patch: Partial<PatientDemographics>) => void;
-  updateGenetics: (patch: Partial<PatientGenetics>) => void;
-  updateProteomics: (patch: Partial<PatientProteomics>) => void;
-  updateProfile: (patch: PatientProfilePatch) => void;
+  state: PatientsState;
+  isRefreshing: boolean;
+  reload: () => void;
+  selectedPatientId: string | null;
+  selectedPatient: PatientRecord | null;
+  selectPatient: (patientId: string | null) => void;
+  create: (payload: PatientCreatePayload) => Promise<PatientRecord>;
+  update: (patientId: string, payload: PatientUpdatePayload) => Promise<PatientRecord>;
+  remove: (patientId: string) => Promise<void>;
 }
 
 const PatientContext = createContext<PatientApi | null>(null);
@@ -31,9 +28,9 @@ const PatientContext = createContext<PatientApi | null>(null);
 export const PatientProvider = PatientContext.Provider;
 
 export function usePatient(): PatientApi {
-  const ctx = useContext(PatientContext);
-  if (!ctx) {
+  const context = useContext(PatientContext);
+  if (!context) {
     throw new Error("usePatient must be used within a PatientProvider");
   }
-  return ctx;
+  return context;
 }

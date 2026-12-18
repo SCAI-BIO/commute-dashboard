@@ -265,11 +265,25 @@ descriptors fail application startup with an actionable error.
       "default": true,
       "provider": "inprocess_demo",
       "config": {},
+      "patient_inputs": {
+        "sertraline_mg": { "kind": "default", "value": 100 },
+        "quetiapine_mg": { "kind": "default", "value": 0 },
+        "lithium_mg": { "kind": "default", "value": 0 },
+        "adherence_pct": { "kind": "default", "value": 80 },
+        "early_improvement": { "kind": "default", "value": 0 },
+        "side_effects": { "kind": "default", "value": 1 }
+      },
       "rate_limits": { "predict": "30/minute", "explain": "10/minute; 100/day" }
     }
   ]
 }
 ```
+
+The built-in demo route declares patient inputs so it is usable from the
+patient-centric frontend. Its clinical features use the default identity
+mapping (age is derived from `date_of_birth`), while its legacy
+medication/adherence features use explicit `default` sources because the
+canonical patient catalog deliberately excludes treatment-plan fields.
 
 Rules:
 
@@ -594,8 +608,11 @@ A provider may instead expose `patient_input_mapping` on the built route, or a
 resolvers are for transformations that cannot be expressed declaratively; they
 still declare mapping metadata so build-time validation can run. Configuration
 `patient_inputs` wins over provider defaults. Routers without any of these
-declarations keep their existing behavior and are not patient-centric; the
-legacy demo route remains legacy-only.
+declarations keep their existing behavior and are not patient-centric. The
+built-in demo route opts in with identity clinical mappings plus explicit
+default sources for its legacy medication/adherence features, so the
+patient-centric flow can demonstrate real outputs without making treatment
+plans a patient input source.
 
 Mappings are validated when the route registry builds the route. Mapped route
 features must exist, canonical sources must exist, numeric bounds and

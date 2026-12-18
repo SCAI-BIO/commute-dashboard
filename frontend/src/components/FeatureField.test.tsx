@@ -15,6 +15,19 @@ const numeric: FeatureSchema = {
   step: 1
 };
 
+const numericNumber: FeatureSchema = {
+  ...numeric,
+  id: "dose",
+  label: "Dose",
+  default: 100,
+  min: 0,
+  max: 200,
+  step: 5,
+  widget: "number",
+  unit: "mg/day",
+  help: "Daily dose."
+};
+
 const categorical: FeatureSchema = {
   id: "sleep_severity",
   label: "Sleep Disturbance",
@@ -29,7 +42,7 @@ const categorical: FeatureSchema = {
 };
 
 describe("FeatureField", () => {
-  it("renders a numeric feature as a range with a live output", () => {
+  it("renders a numeric feature as a range with a live output by default", () => {
     render(<FeatureField feature={numeric} value={12} onChange={vi.fn()} />);
     const slider = screen.getByLabelText("PHQ-9");
     expect(slider).toHaveAttribute("type", "range");
@@ -42,6 +55,22 @@ describe("FeatureField", () => {
     render(<FeatureField feature={numeric} value={12} onChange={onChange} />);
     fireEvent.change(screen.getByLabelText("PHQ-9"), { target: { value: "5" } });
     expect(onChange).toHaveBeenCalledWith("phq9", 5);
+  });
+
+  it("honors the number widget and renders unit/help hints", () => {
+    const onChange = vi.fn();
+    render(<FeatureField feature={numericNumber} value={100} onChange={onChange} />);
+    const input = screen.getByLabelText(/Dose/);
+    expect(input).toHaveAttribute("type", "number");
+    expect(input).toHaveValue(100);
+    expect(screen.getByText("Daily dose.")).toBeInTheDocument();
+    fireEvent.change(input, { target: { value: "150" } });
+    expect(onChange).toHaveBeenCalledWith("dose", 150);
+  });
+
+  it("treats an explicit slider widget as the range control", () => {
+    render(<FeatureField feature={{ ...numeric, widget: "slider" }} value={12} onChange={vi.fn()} />);
+    expect(screen.getByLabelText("PHQ-9")).toHaveAttribute("type", "range");
   });
 
   it("renders a categorical feature as a select with its options", () => {

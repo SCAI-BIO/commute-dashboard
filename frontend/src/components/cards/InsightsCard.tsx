@@ -4,50 +4,48 @@ import { Card } from "../Card";
 
 interface InsightsCardProps {
   explanation: string;
-  isRefreshing: boolean;
-  onRefresh: () => void;
+  isRefreshing?: boolean;
+  onRefresh?: () => void;
   error?: string | null;
+  /** Generic route-aware override; defaults preserve the legacy card. */
+  title?: string;
 }
 
 /**
- * "AI Clinical Insights & Literature Review" — the LLM explanation at full card
- * width, with inline numbered PubMed citations.
+ * Markdown explanation card. The optional refresh action is used by routes that
+ * expose an explain endpoint; without it the card is a plain renderer.
  */
-export function InsightsCard({ explanation, isRefreshing, onRefresh, error }: InsightsCardProps) {
-  const pill = (
+export function InsightsCard({
+  explanation,
+  isRefreshing = false,
+  onRefresh,
+  error,
+  title = "AI Clinical Insights & Literature Review"
+}: InsightsCardProps) {
+  const pill = onRefresh ? (
     <button
       type="button"
       onClick={onRefresh}
       disabled={isRefreshing}
-      title="Regenerate the plain-language explanation for the current profile."
+      title="Regenerate the explanation for the current inputs."
       className="text-[11px] font-medium text-slate-500 dark:text-slate-400 dark:bg-slate-600 dark:hover:bg-slate-500 disabled:opacity-50 px-3 py-1.5 rounded-md transition-colors"
     >
-      {isRefreshing ? "Updating…" : "LLM-Generated Explanation"}
+      {isRefreshing ? "Updating…" : "Generate explanation"}
     </button>
-  );
+  ) : undefined;
 
   return (
-    <Card icon={Sparkles} title="AI Clinical Insights & Literature Review" action={pill}>
+    <Card icon={Sparkles} title={title} action={pill}>
       {explanation ? (
         isRefreshing ? (
-          <p className="text-sm text-slate-500 dark:text-slate-400">Refreshing explanation for the current profile…</p>
+          <p className="text-sm text-slate-500 dark:text-slate-400">Updating the explanation…</p>
         ) : (
           renderSummaryMarkdown(explanation)
         )
       ) : (
-        <div className="flex flex-col items-start gap-3">
-          <p className="text-sm text-slate-500 dark:text-slate-400 leading-relaxed">
-            Generate a plain-language summary of the drivers behind this prediction, grounded in the current patient profile.
-          </p>
-          <button
-            type="button"
-            onClick={onRefresh}
-            disabled={isRefreshing}
-            className="bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-medium px-3 py-2 rounded-lg hover:bg-slate-700 transition-colors disabled:opacity-50"
-          >
-            {isRefreshing ? "Generating…" : "Generate summary"}
-          </button>
-        </div>
+        <p className="text-sm text-slate-500 dark:text-slate-400 leading-relaxed">
+          No explanation was returned for these inputs.
+        </p>
       )}
       {error && <p className="text-xs text-red-600 dark:text-red-400 mt-3">{error}</p>}
     </Card>

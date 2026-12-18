@@ -16,6 +16,13 @@ test.describe("authentication", () => {
     await page.goto("/");
     await signIn(page);
 
-    await expect(page.getByRole("heading", { name: "Patient Overview" })).toBeVisible();
+    await expect(page).toHaveURL(/\/patients$/);
+    await expect(page.getByRole("heading", { name: "Patients" })).toBeVisible();
+    await expect(
+      page.getByRole("navigation", { name: "Prediction routes" }).getByRole("button", {
+        name: "Treatment resistance (demo)"
+      })
+    ).toBeVisible();
+    await expect(page.getByRole("button", { name: "Calculate" })).toHaveCount(0);
   });
 });

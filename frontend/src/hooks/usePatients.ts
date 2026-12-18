@@ -1,27 +1,49 @@
 import { useCallback, useEffect, useState } from "react";
-import { fetchPatients, type PatientRecord } from "../api";
+
+import {
+  createPatient,
+  deletePatient,
+  fetchPatients,
+  updatePatient,
+  type PatientCreatePayload,
+  type PatientRecord,
+  type PatientUpdatePayload
+} from "../api";
 
 export type PatientsState =
-  | { status: "loading" }
+  | { status: "idle" | "loading" }
   | { status: "ready"; patients: PatientRecord[] }
   | { status: "error"; message: string };
 
+function errorMessage(error: unknown, fallback: string): string {
+  return error instanceof Error ? error.message : fallback;
+}
+
 /**
- * Loads the current clinician's patients. Self-contained on purpose: the list is
- * server state that only this page needs, so it doesn't live in useDashboard.
+ * Loads the current clinician's patients and exposes CRUD actions. This is
+ * server state: the selected patient lives in PatientContext, not here.
  *
- * Only mount a component that calls this once the dashboard is `ready` (i.e.
- * auth has been resolved) — otherwise the request can fire before the Basic
- * auth header is attached and come back as a 401.
+ * Only enable this once auth has been resolved so the request carries the
+ * Basic-auth header.
  */
-export function usePatients() {
-  const [state, setState] = useState<PatientsState>({ status: "loading" });
+export function usePatients(enabled: boolean) {
+  const [state, setState] = useState<PatientsState>(
+    enabled ? { status: "loading" } : { status: "idle" }
+  );
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
+    if (!enabled) {
+      setState({ status: "idle" });
+      return;
+    }
+
     let isActive = true;
     setIsRefreshing(true);
+    setState((previous) =>
+      previous.status === "ready" ? previous : { status: "loading" }
+    );
 
     fetchPatients()
       .then((patients) => {
@@ -31,7 +53,7 @@ export function usePatients() {
         if (isActive) {
           setState({
             status: "error",
-            message: error instanceof Error ? error.message : "Unable to load patients."
+            message: errorMessage(error, "Unable to load patients.")
           });
         }
       })
@@ -42,9 +64,51 @@ export function usePatients() {
     return () => {
       isActive = false;
     };
-  }, [reloadKey]);
+  }, [enabled, reloadKey]);
 
   const reload = useCallback(() => setReloadKey((key) => key + 1), []);
 
-  return { state, isRefreshing, reload };
+  const create = useCallback(async (payload: PatientCreatePayload): Promise<PatientRecord> => {
+    const record = await createPatient(payload);
+    setState((previous) =>
+      previous.status === "ready"
+        ? { status: "ready", patients: [...previous.patients, record] }
+        : previous
+    );
+    return record;
+  }, []);
+
+  const update = useCallback(
+    async (patientId: string, payload: PatientUpdatePayload): Promise<PatientRecord> => {
+      const record = await updatePatient(patientId, payload);
+      setState((previous) =>
+        previous.status === "ready"
+          ? {
+              status: "ready",
+              patients: previous.patients.map((patient) =>
+                patient.id === record.id ? record : patient
+              )
+            }
+          : previous
+      );
+      return record;
+    },
+    []
+  );
+
+  const remove = useCallback(async (patientId: string): Promise<void> => {
+    await deletePatient(patientId);
+    setState((previous) =>
+      previous.status === "ready"
+        ? {
+            status: "ready",
+            patients: previous.patients.filter((patient) => patient.id !== patientId)
+          }
+        : previous
+    );
+  }, []);
+
+  return { state, isRefreshing, reload, create, update, remove };
 }
+
+export type PatientsApi = ReturnType<typeof usePatients>;

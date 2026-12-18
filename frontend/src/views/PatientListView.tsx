@@ -1,121 +1,56 @@
-import { ArrowRight, ChevronRight, LogOut, Plus, RefreshCw } from "lucide-react";
-import { Fragment,  useState, type ReactNode } from "react";
-import { fetchTreatmentPlans, type PatientRecord, type TreatmentPlanRecord } from "../api";
-import type { DashboardApi } from "../hooks/useDashboard";
-import { usePatients } from "../hooks/usePatients";
-import { useTreatmentPlans } from "../hooks/useTreatmentPlans";
+import { Plus, RefreshCw, Trash2, UserRound } from "lucide-react";
+import { useState, type FormEvent, type ReactNode } from "react";
 
-// ── Formatting helpers ───────────────────────────────────────────────────────
+import type { PatientCreatePayload } from "../api";
+import { usePatient } from "../context/PatientContext";
+import {
+  ageFromDateOfBirth,
+  formatDate,
+  formatTimestamp,
+  patientDisplayName,
+  splitDiagnosis
+} from "../lib/patientFormat";
 
-const dateFormat = new Intl.DateTimeFormat(undefined, { year: "numeric", month: "short", day: "numeric" });
+const INPUT_CLASS =
+  "w-full h-11 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500";
 
-/** Parse a "YYYY-MM-DD" string as a local date (avoids the UTC-shift of `new Date(iso)`). */
-function parseIsoDate(iso: string): Date | null {
-  const [year, month, day] = iso.split("-").map(Number);
-  if (!year || !month || !day) return null;
-  return new Date(year, month - 1, day);
+interface PatientListViewProps {
+  onOpenPatient: (patientId: string) => void;
 }
 
-function formatDateOfBirth(iso: string): string {
-  const date = parseIsoDate(iso);
-  return date ? dateFormat.format(date) : iso;
-}
-
-function ageFromDateOfBirth(iso: string): number | null {
-  const dob = parseIsoDate(iso);
-  if (!dob) return null;
-  const today = new Date();
-  const hadBirthday =
-    today.getMonth() > dob.getMonth() || (today.getMonth() === dob.getMonth() && today.getDate() >= dob.getDate());
-  return today.getFullYear() - dob.getFullYear() - (hadBirthday ? 0 : 1);
-}
-
-function formatTimestamp(timestamp: string): string {
-  const date = new Date(timestamp);
-  return Number.isNaN(date.getTime()) ? "—" : dateFormat.format(date);
-}
-
-/** "F33.1 — Major depressive disorder…" → code + optional description. Plain codes pass through. */
-function splitDiagnosis(diagnosis: string): { code: string; description: string | null } {
-  const [code, ...rest] = diagnosis.split(" — ");
-  return { code: code.trim(), description: rest.length > 0 ? rest.join(" — ").trim() : null };
-}
-
-// ── View ─────────────────────────────────────────────────────────────────────
-
-/** Read-only list of the clinician's patients, loaded from GET /api/patients. */
-export function PatientListView({ dashboard }: { dashboard: DashboardApi }) {
-  const { state } = dashboard;
-
-  return (
-    <div className="max-w-5xl mx-auto py-4">
-      {state.status === "loading" && <Notice>Loading clinical model configuration…</Notice>}
-      {state.status === "error" && (
-        <Notice>
-          <span className="font-semibold text-slate-900 dark:text-slate-100">Backend unavailable.</span> {state.message}
-        </Notice>
-      )}
-      {/* Mounted only once the dashboard is ready so auth is settled before we fetch. */}
-      {state.status === "ready" && <PatientsPanel onOpenResults={dashboard.openPatientResults} />}
-    </div>
-  );
-}
-
-type OpenResults = (patient: PatientRecord, plan: TreatmentPlanRecord | null) => Promise<void>;
-
-/** Newest start date first (the list endpoint orders by created_at, which the seed data shares). */
-function sortNewestFirst(plans: TreatmentPlanRecord[]): TreatmentPlanRecord[] {
-  return [...plans].sort((a, b) => (b.start_date ?? "").localeCompare(a.start_date ?? ""));
-}
-
-/** Ascending by start date (falling back to created_at's date), then created_at, then id. */
-function sortChronological(plans: TreatmentPlanRecord[]): TreatmentPlanRecord[] {
-  return [...plans].sort((a, b) => {
-    const aDate = a.start_date ?? a.created_at.slice(0, 10);
-    const bDate = b.start_date ?? b.created_at.slice(0, 10);
-    if (aDate !== bDate) return aDate.localeCompare(bDate);
-    if (a.created_at !== b.created_at) return a.created_at.localeCompare(b.created_at);
-    return a.id.localeCompare(b.id);
-  });
-}
-
-function PatientsPanel({
-  onOpenResults
-}: {
-  onOpenResults: OpenResults;
-}) {
-  const { state, isRefreshing, reload } = usePatients();
-  // undefined = the user hasn't touched the dropdowns yet, so default to the latest patient
-  // (the API returns newest first). null = the user collapsed everything.
-  const [selectedId, setSelectedId] = useState<string | null | undefined>(undefined);
-  const [openingKey, setOpeningKey] = useState<string | null>(null);
-  const [openError, setOpenError] = useState<string | null>(null);
+/** Patient list: the entry point of the patient-centric app. */
+export function PatientListView({ onOpenPatient }: PatientListViewProps) {
+  const patientApi = usePatient();
+  const { state, isRefreshing, reload, remove, selectPatient } = patientApi;
+  const [showCreate, setShowCreate] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const patients = state.status === "ready" ? state.patients : [];
-  const count = state.status === "ready" ? patients.length : null;
-  const expandedId = selectedId === undefined ? (patients[0]?.id ?? null) : selectedId;
 
-  /** `key` identifies which button is busy; plan === "latest" resolves the newest plan first. */
-  const openResults = async (patient: PatientRecord, plan: TreatmentPlanRecord | "latest", key: string) => {
-    setOpeningKey(key);
-    setOpenError(null);
+  const handleDelete = async (patientId: string, name: string) => {
+    if (!window.confirm(`Delete ${name}? This cannot be undone.`)) return;
+    setDeletingId(patientId);
+    setActionError(null);
     try {
-      const target =
-        plan === "latest" ? (sortNewestFirst(await fetchTreatmentPlans(patient.id))[0] ?? null) : plan;
-      await onOpenResults(patient, target); // navigates away on success
+      await remove(patientId);
+      if (patientApi.selectedPatientId === patientId) {
+        selectPatient(null);
+      }
     } catch (error: unknown) {
-      setOpenError(error instanceof Error ? error.message : "Unable to open results.");
-      setOpeningKey(null);
+      setActionError(error instanceof Error ? error.message : "Unable to delete the patient.");
+    } finally {
+      setDeletingId(null);
     }
   };
 
   return (
-    <>
-      <div className="flex items-end justify-between mb-6">
+    <div className="max-w-5xl mx-auto py-4 space-y-5">
+      <div className="flex items-end justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">Patient Overview</h1>
+          <h1 className="text-3xl font-bold tracking-tight">Patients</h1>
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-            {count === null ? "Current patients in the database." : `${count} ${count === 1 ? "patient" : "patients"} in the database.`}
+            Select a patient to view their profile and resolved route inputs.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -128,265 +63,251 @@ function PatientsPanel({
             <RefreshCw size={14} className={isRefreshing ? "animate-spin" : ""} />
             Refresh
           </button>
+          <button
+            type="button"
+            onClick={() => setShowCreate((open) => !open)}
+            className="flex items-center gap-1.5 bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-sm font-semibold px-4 py-2 rounded-lg hover:bg-slate-700 dark:hover:bg-slate-300 transition-colors"
+          >
+            <Plus size={15} />
+            Add New Patient
+          </button>
         </div>
       </div>
 
-      {openError && <p className="text-sm text-red-600 dark:text-red-400 mb-3">{openError}</p>}
-
-      {state.status === "loading" && <Notice>Loading patients…</Notice>}
-      {state.status === "error" && (
-        <Notice>
-          <span className="font-semibold text-slate-900 dark:text-slate-100">Couldn't load patients.</span> {state.message}
-        </Notice>
+      {showCreate && (
+        <CreatePatientPanel
+          onCancel={() => setShowCreate(false)}
+          onCreated={(patientId) => {
+            selectPatient(patientId);
+            setShowCreate(false);
+            onOpenPatient(patientId);
+          }}
+        />
       )}
-      {state.status === "ready" &&
-        (patients.length === 0 ? (
-          <Notice>No patients yet. Use "Add New Patient" to create the first one.</Notice>
-        ) : (
-          <PatientTable
-            patients={patients}
-            expandedId={expandedId}
-            openingKey={openingKey}
-            onToggle={(id) => setSelectedId(expandedId === id ? null : id)}
-            onOpenLatest={(patient) => void openResults(patient, "latest", patient.id)}
-            onOpenPlan={(patient, plan) => void openResults(patient, plan, plan.id)}
-          />
-        ))}
-    </>
-  );
-}
 
-function PatientTable({
-  patients,
-  expandedId,
-  openingKey,
-  onToggle,
-  onOpenLatest,
-  onOpenPlan
-}: {
-  patients: PatientRecord[];
-  expandedId: string | null;
-  openingKey: string | null;
-  onToggle: (id: string) => void;
-  onOpenLatest: (patient: PatientRecord) => void;
-  onOpenPlan: (patient: PatientRecord, plan: TreatmentPlanRecord) => void;
-}) {
-  return (
-    <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200/70 dark:border-slate-700/70 shadow-sm overflow-hidden">
-      <table className="w-full text-sm">
-        <thead>
-          <tr className="text-left text-xs font-semibold text-slate-500 dark:text-slate-400 border-b border-slate-200/70 dark:border-slate-700/70">
-            <th className="px-6 py-3">Patient</th>
-            <th className="px-6 py-3">Date of birth</th>
-            <th className="px-6 py-3">Diagnosis</th>
-            <th className="px-6 py-3">Added</th>
-            <th className="px-6 py-3">Last updated</th>
-            <th className="px-6 py-3 text-right">Results</th>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-          {patients.map((patient) => {
-            const expanded = patient.id === expandedId;
-            return (
-              <Fragment key={patient.id}>
-                <PatientRow
-                  patient={patient}
-                  expanded={expanded}
-                  isOpening={openingKey === patient.id}
-                  onToggle={onToggle}
-                  onOpenLatest={onOpenLatest}
-                />
-                {expanded && (
-                  <tr className="bg-slate-50/70 dark:bg-slate-800/30">
-                    <td colSpan={6} className="px-6 py-5">
-                      <PatientDetails
-                        patient={patient}
-                        openingKey={openingKey}
-                        onOpenPlan={(plan) => onOpenPlan(patient, plan)}
-                      />
+      {actionError && (
+        <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+          {actionError}
+        </p>
+      )}
+
+      {state.status === "loading" || state.status === "idle" ? (
+        <Notice>Loading patients…</Notice>
+      ) : state.status === "error" ? (
+        <Notice>
+          <span className="font-semibold text-slate-900 dark:text-slate-100">
+            Couldn't load patients.
+          </span>{" "}
+          {state.message}
+          <button
+            type="button"
+            onClick={reload}
+            className="mt-3 block mx-auto border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-300"
+          >
+            Retry
+          </button>
+        </Notice>
+      ) : patients.length === 0 ? (
+        <Notice>
+          No patients yet. Use “Add New Patient” to create the first one.
+        </Notice>
+      ) : (
+        <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200/70 dark:border-slate-700/70 shadow-sm overflow-hidden">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="text-left text-xs font-semibold text-slate-500 dark:text-slate-400 border-b border-slate-200/70 dark:border-slate-700/70">
+                <th className="px-6 py-3">Patient</th>
+                <th className="px-6 py-3">Date of birth</th>
+                <th className="px-6 py-3">Diagnosis</th>
+                <th className="px-6 py-3">Last updated</th>
+                <th className="px-6 py-3 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              {patients.map((patient) => {
+                const name = patientDisplayName(patient);
+                const age = ageFromDateOfBirth(patient.clinical_data.date_of_birth);
+                const diagnosis = splitDiagnosis(patient.clinical_data.diagnosis);
+                return (
+                  <tr
+                    key={patient.id}
+                    className="hover:bg-slate-50 dark:hover:bg-slate-800/50 align-top"
+                  >
+                    <td className="px-6 py-4">
+                      <div className="flex items-start gap-2">
+                        <UserRound size={16} className="mt-0.5 flex-none text-slate-400 dark:text-slate-500" />
+                        <div>
+                          <p className="font-semibold text-slate-900 dark:text-slate-100">{name}</p>
+                          <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">
+                            ID {patient.id.slice(0, 8)}
+                          </p>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="px-6 py-4 text-slate-700 dark:text-slate-300">
+                      {formatDate(patient.clinical_data.date_of_birth)}
+                      {age !== null && (
+                        <span className="text-slate-400 dark:text-slate-500"> ({age})</span>
+                      )}
+                    </td>
+                    <td className="px-6 py-4">
+                      <span className="inline-block rounded-md bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 text-xs font-semibold px-2 py-0.5">
+                        {diagnosis.code}
+                      </span>
+                      {diagnosis.description && (
+                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-xs">
+                          {diagnosis.description}
+                        </p>
+                      )}
+                    </td>
+                    <td className="px-6 py-4 text-slate-700 dark:text-slate-300">
+                      {formatTimestamp(patient.updated_at)}
+                    </td>
+                    <td className="px-6 py-4">
+                      <div className="flex items-center justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            selectPatient(patient.id);
+                            onOpenPatient(patient.id);
+                          }}
+                          className="border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-300 text-xs font-semibold px-3 py-1.5 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+                        >
+                          Open profile
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleDelete(patient.id, name)}
+                          disabled={deletingId === patient.id}
+                          aria-label={`Delete ${name}`}
+                          className="flex items-center gap-1 border border-red-200 dark:border-red-900/60 text-red-700 dark:text-red-300 text-xs font-semibold px-3 py-1.5 rounded-lg hover:bg-red-50 dark:hover:bg-red-950/40 disabled:opacity-50 transition-colors"
+                        >
+                          <Trash2 size={13} />
+                          {deletingId === patient.id ? "Deleting…" : "Delete"}
+                        </button>
+                      </div>
                     </td>
                   </tr>
-                )}
-              </Fragment>
-            );
-          })}
-        </tbody>
-      </table>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   );
 }
 
-function PatientRow({
-  patient,
-  expanded,
-  isOpening,
-  onToggle,
-  onOpenLatest
+function CreatePatientPanel({
+  onCreated,
+  onCancel
 }: {
-  patient: PatientRecord;
-  expanded: boolean;
-  isOpening: boolean;
-  onToggle: (id: string) => void;
-  onOpenLatest: (patient: PatientRecord) => void;
+  onCreated: (patientId: string) => void;
+  onCancel: () => void;
 }) {
-  const { date_of_birth, diagnosis } = patient.clinical_data;
-  const age = ageFromDateOfBirth(date_of_birth);
-  const { code, description } = splitDiagnosis(diagnosis);
+  const { create } = usePatient();
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
+  const [dateOfBirth, setDateOfBirth] = useState("");
+  const [diagnosis, setDiagnosis] = useState("");
+  const [isSaving, setIsSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const canSubmit =
+    firstName.trim().length > 0 &&
+    lastName.trim().length > 0 &&
+    dateOfBirth.length > 0 &&
+    diagnosis.trim().length > 0 &&
+    !isSaving;
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!canSubmit) return;
+    const payload: PatientCreatePayload = {
+      first_name: firstName.trim(),
+      last_name: lastName.trim(),
+      clinical_data: {
+        date_of_birth: dateOfBirth,
+        diagnosis: diagnosis.trim(),
+        // Clinical features are derived from routes and edited in the profile.
+        clinical_features: {}
+      }
+    };
+    setIsSaving(true);
+    setError(null);
+    try {
+      const record = await create(payload);
+      onCreated(record.id);
+    } catch (createError: unknown) {
+      setError(createError instanceof Error ? createError.message : "Unable to create the patient.");
+      setIsSaving(false);
+    }
+  };
 
   return (
-    <tr
-      onClick={() => onToggle(patient.id)}
-      aria-expanded={expanded}
-      className={`align-top cursor-pointer transition-colors ${
-        expanded ? "bg-blue-50/60 dark:bg-blue-950/30" : "hover:bg-slate-50 dark:hover:bg-slate-800/50"
-      }`}
+    <form
+      onSubmit={(event) => void submit(event)}
+      className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200/70 dark:border-slate-700/70 shadow-sm p-6 space-y-4"
     >
-      <td className="px-6 py-4">
-        <div className="flex items-start gap-2">
-          <ChevronRight
-            size={14}
-            className={`mt-1 flex-none text-slate-400 dark:text-slate-500 transition-transform ${expanded ? "rotate-90" : ""}`}
+      <h2 className="text-base font-semibold">New patient</h2>
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <Field label="First name">
+          <input className={INPUT_CLASS} value={firstName} onChange={(event) => setFirstName(event.target.value)} />
+        </Field>
+        <Field label="Last name">
+          <input className={INPUT_CLASS} value={lastName} onChange={(event) => setLastName(event.target.value)} />
+        </Field>
+        <Field label="Date of birth">
+          <input
+            type="date"
+            className={INPUT_CLASS}
+            value={dateOfBirth}
+            onChange={(event) => setDateOfBirth(event.target.value)}
           />
-          <div>
-            <p className="font-semibold text-slate-900 dark:text-slate-100">
-              {patient.first_name} {patient.last_name}
-            </p>
-            <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">ID {patient.id.slice(0, 8)}</p>
-          </div>
-        </div>
-      </td>
-      <td className="px-6 py-4 text-slate-700 dark:text-slate-300">
-        {formatDateOfBirth(date_of_birth)}
-        {age !== null && <span className="text-slate-400 dark:text-slate-500"> ({age})</span>}
-      </td>
-      <td className="px-6 py-4">
-        <span className="inline-block rounded-md bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 text-xs font-semibold px-2 py-0.5">
-          {code}
-        </span>
-        {description && <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-xs">{description}</p>}
-      </td>
-      <td className="px-6 py-4 text-slate-700 dark:text-slate-300">{formatTimestamp(patient.created_at)}</td>
-      <td className="px-6 py-4 text-slate-700 dark:text-slate-300">{formatTimestamp(patient.updated_at)}</td>
-      <td className="px-6 py-4 text-right">
+        </Field>
+        <Field label="Diagnosis">
+          <input
+            className={INPUT_CLASS}
+            value={diagnosis}
+            placeholder="e.g. F33.1"
+            onChange={(event) => setDiagnosis(event.target.value)}
+          />
+        </Field>
+      </div>
+      {error && (
+        <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+          {error}
+        </p>
+      )}
+      <div className="flex items-center gap-3">
         <button
-          type="button"
-          onClick={(event) => {
-            event.stopPropagation(); // don't toggle the dropdown
-            onOpenLatest(patient);
-          }}
-          disabled={isOpening}
-          title="Open results using the latest treatment plan"
-          className="inline-flex items-center gap-1.5 border border-[#5f8459] text-[#315f2c] bg-white dark:bg-slate-900 dark:border-[#6f9b68] dark:text-[#9bc596] text-xs font-semibold px-4 py-2 rounded-2xl hover:bg-[#f3f8f2] dark:hover:bg-[#182218] disabled:opacity-50 transition-colors"
+          type="submit"
+          disabled={!canSubmit}
+          className="bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-sm font-semibold px-5 py-2 rounded-lg hover:bg-slate-700 dark:hover:bg-slate-300 disabled:opacity-50 transition-colors"
         >
-          {isOpening ? "Opening…" : "View Results"}
-          {!isOpening && <ArrowRight size={14} />}
+          {isSaving ? "Creating…" : "Create patient"}
         </button>
-      </td>
-    </tr>
-  );
-}
-
-function PatientDetails({
-  patient,
-  openingKey,
-  onOpenPlan
-}: {
-  patient: PatientRecord;
-  openingKey: string | null;
-  onOpenPlan: (plan: TreatmentPlanRecord) => void;
-}) {
-  const { state, reload } = useTreatmentPlans(patient.id);
-  const plans = state.status === "ready" ? sortChronological(state.plans) : [];
-  const latestPlanId = plans.length > 0 ? plans[plans.length - 1].id : null;
-
-  return (
-    <div>
-      <div className="flex items-center gap-3 mb-2">
-        <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Treatment plans</h2>
         <button
           type="button"
-          onClick={reload}
-          className="text-xs font-medium text-slate-500 dark:text-slate-400 hover:underline"
+          onClick={onCancel}
+          disabled={isSaving}
+          className="text-sm font-medium text-slate-500 dark:text-slate-400 hover:underline disabled:opacity-50"
         >
-          Refresh
+          Cancel
         </button>
       </div>
-
-      {state.status === "loading" && <p className="text-sm text-slate-500 dark:text-slate-400">Loading treatment plans…</p>}
-      {state.status === "error" && <p className="text-sm text-red-600 dark:text-red-400">{state.message}</p>}
-      {state.status === "ready" &&
-        (plans.length === 0 ? (
-          <p className="text-sm text-slate-500 dark:text-slate-400">
-            No treatment plans for this patient yet. "View results" uses the default medication values.
-          </p>
-        ) : (
-          <>
-            <ul className="divide-y divide-slate-200/70 dark:divide-slate-700/70">
-              {plans.map((plan) => (
-                <PlanRow
-                  key={plan.id}
-                  plan={plan}
-                  isLatest={plan.id === latestPlanId}
-                  isOpening={openingKey === plan.id}
-                  onOpen={onOpenPlan}
-                />
-              ))}
-            </ul>
-            <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-3">
-              Click a plan to open its results in the Medical view.
-            </p>
-          </>
-        ))}
-    </div>
+    </form>
   );
 }
 
-function PlanRow({
-  plan,
-  isLatest,
-  isOpening,
-  onOpen
-}: {
-  plan: TreatmentPlanRecord;
-  isLatest: boolean;
-  isOpening: boolean;
-  onOpen: (plan: TreatmentPlanRecord) => void;
-}) {
-  const start = plan.start_date ? formatDateOfBirth(plan.start_date) : "—";
-  const end = plan.end_date ? formatDateOfBirth(plan.end_date) : "Ongoing";
-  const meds = Object.entries(plan.medications)
-    .filter(([, value]) => value > 0)
-    .map(([id, value]) => `${id.replace("_mg", "")} ${value} mg`)
-    .join(", ");
-
+function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <li>
-      <button
-        type="button"
-        onClick={() => onOpen(plan)}
-        disabled={isOpening}
-        className="group flex w-full items-center justify-between gap-4 py-3 px-2 -mx-2 rounded-lg text-left text-sm hover:bg-white dark:hover:bg-slate-800/60 disabled:opacity-60 transition-colors"
-      >
-        <div>
-          <p className="font-medium text-slate-900 dark:text-slate-100">
-            {start} → {end}
-            {isLatest && (
-              <span className="ml-2 rounded-md bg-emerald-100 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300 text-[10px] font-semibold uppercase tracking-wide px-1.5 py-0.5">
-                Latest
-              </span>
-            )}
-          </p>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-            {meds || "No active medication"}
-            {plan.adherence.adherence_pct !== undefined && ` · adherence ${plan.adherence.adherence_pct}%`}
-          </p>
-        </div>
-        <span className="flex flex-none items-center gap-1 text-xs font-medium text-slate-400 dark:text-slate-500 group-hover:text-slate-700 dark:group-hover:text-slate-200 transition-colors">
-          {isOpening ? "Opening…" : ""}
-          {!isOpening && <ArrowRight size={14} />}
-        </span>
-      </button>
-    </li>
+    <label className="flex flex-col gap-1.5">
+      <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+        {label}
+      </span>
+      {children}
+    </label>
   );
 }
 

@@ -10,6 +10,14 @@
       "default": true,
       "provider": "inprocess_demo",
       "config": {},
+      "patient_inputs": {
+        "sertraline_mg": { "kind": "default", "value": 100 },
+        "quetiapine_mg": { "kind": "default", "value": 0 },
+        "lithium_mg": { "kind": "default", "value": 0 },
+        "adherence_pct": { "kind": "default", "value": 80 },
+        "early_improvement": { "kind": "default", "value": 0 },
+        "side_effects": { "kind": "default", "value": 1 }
+      },
       "rate_limits": {
         "predict": "30/minute",
         "explain": "10/minute; 100/day"
