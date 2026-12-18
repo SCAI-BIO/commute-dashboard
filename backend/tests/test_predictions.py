@@ -319,6 +319,7 @@ def test_builtin_route_config_loads() -> None:
     assert commute_route.default is True
     assert commute_route.discoverable is True
     assert commute_route.patient_inputs == {}
+    assert commute_route.patient_input_defaults is True
 
     assert legacy_route.provider == "inprocess_demo"
     assert legacy_route.default is False

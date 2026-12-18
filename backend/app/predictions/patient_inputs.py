@@ -7,7 +7,9 @@ values, and constants. Providers may additionally attach a code resolver for
 transformations that cannot be expressed declaratively.
 
 Resolution is read-only: it never writes to or defaults back into the patient
-record. Missing required and optional inputs are reported explicitly.
+record. Missing required and optional inputs are reported explicitly, except
+for routes that opt into ``patient_input_defaults``: those may use a feature's
+declared default at resolution time, without persisting it on the patient.
 
 Treatment plans are deliberately absent from this contract. They are legacy
 data and are never a source for patient-centric COMMUTE routes.
@@ -125,12 +127,14 @@ class PatientInputBridge:
         mapping: Mapping[str, PatientInputSource],
         catalog: PatientFeatureCatalog,
         resolver: ResolverFunction | None = None,
+        use_feature_defaults: bool = False,
     ) -> None:
         self.route_id = route_id
         self.features = list(features)
         self.mapping = dict(mapping)
         self.catalog = catalog
         self.resolver = resolver
+        self.use_feature_defaults = use_feature_defaults
         self._feature_by_id = {feature.id: feature for feature in self.features}
         self._validate()
 
@@ -274,6 +278,20 @@ class PatientInputBridge:
                     f"'{feature.id}': {exc}"
                 ) from exc
 
+        used_defaults: set[str] = set()
+        if self.use_feature_defaults:
+            for feature in self.features:
+                if feature.id in values or feature.default is None:
+                    continue
+                try:
+                    values[feature.id] = coerce_feature_value(feature, feature.default)
+                except ValueError as exc:
+                    raise PatientInputResolutionError(
+                        f"Route '{self.route_id}' has an invalid default for feature "
+                        f"'{feature.id}': {exc}"
+                    ) from exc
+                used_defaults.add(feature.id)
+
         missing = [
             MissingPatientInput(
                 feature_id=feature.id,
@@ -286,6 +304,17 @@ class PatientInputBridge:
         sources: dict[str, dict[str, Any]] = {}
         for feature in self.features:
             source = self.mapping.get(feature.id)
+            if feature.id in used_defaults:
+                if source is not None:
+                    metadata = source.metadata()
+                elif self.resolver is not None:
+                    metadata = {"kind": "provider_resolver"}
+                else:
+                    metadata = {"kind": "route_default"}
+                metadata["default_applied"] = True
+                metadata["value"] = feature.default
+                sources[feature.id] = metadata
+                continue
             if source is not None:
                 sources[feature.id] = source.metadata()
             elif self.resolver is not None and feature.id in values:
@@ -429,4 +458,5 @@ def build_route_patient_input_bridge(
         mapping=mapping,
         catalog=catalog,
         resolver=resolver,
+        use_feature_defaults=getattr(route_config, "patient_input_defaults", False),
     )

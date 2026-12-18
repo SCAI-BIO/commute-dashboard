@@ -17,6 +17,7 @@
         "contamination": 0.05
       },
       "patient_inputs": {},
+      "patient_input_defaults": true,
       "rate_limits": {
         "predict": "30/minute",
         "explain": "10/minute; 100/day"

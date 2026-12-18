@@ -391,6 +391,11 @@ def test_predict_returns_classification_shap_and_anomaly_without_explanation() -
         [entry["abs_shap_value"] for entry in shap_entries],
         reverse=True,
     )
+    assert {
+        entry["feature_id"]
+        for entry in shap_entries
+        if entry["is_counterfactual_contrast"]
+    } == {"covid_infection_severity", "months_since_covid"}
     assert sum(entry["shap_difference"] for entry in shap_entries) == pytest.approx(
         classification["risk_difference"],
         abs=1e-4,
@@ -551,6 +556,44 @@ def test_commute_route_resolves_patient_inputs_from_the_canonical_catalog() -> N
     }
     assert "sertraline_mg" not in resolution.values
     assert "adherence_pct" not in resolution.values
+
+
+def test_commute_route_uses_route_defaults_for_unrecorded_patient_values() -> None:
+    registry = _builtin_registry()
+    date_of_birth = date(1985, 12, 10)
+    patient = SimpleNamespace(
+        id="commute-defaults-patient",
+        clinical_data=SimpleNamespace(
+            date_of_birth=date_of_birth,
+            diagnosis="F33.1",
+            clinical_features={"sex_at_birth": 1, "covid_infection_severity": 3},
+        ),
+    )
+
+    resolution = registry.resolve_patient_inputs(ROUTE_ID, patient)
+
+    assert resolution.missing == []
+    assert set(resolution.values) == set(COMMUTE_FEATURE_COLUMNS)
+    assert resolution.values["age"] == age_on_date(date_of_birth)
+    assert resolution.values["covid_infection_severity"] == 3
+    assert resolution.values["months_since_covid"] == 0
+    assert resolution.values["bmi"] == 25
+    assert resolution.sources["months_since_covid"] == {
+        "kind": "patient_feature",
+        "id": "months_since_covid",
+        "default_applied": True,
+        "value": 0,
+    }
+    assert resolution.sources["bmi"] == {
+        "kind": "patient_feature",
+        "id": "bmi",
+        "default_applied": True,
+        "value": 25,
+    }
+    assert resolution.sources["sex_at_birth"] == {
+        "kind": "patient_feature",
+        "id": "sex_at_birth",
+    }
 
 
 def test_legacy_route_stays_pinned_and_hidden_from_discovery() -> None:

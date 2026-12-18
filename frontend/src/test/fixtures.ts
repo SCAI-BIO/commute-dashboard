@@ -135,6 +135,20 @@ export const classificationBlock: OutputBlock = {
   }
 };
 
+export const riskDifferenceBlock: OutputBlock = {
+  type: "classification",
+  id: "risk_difference",
+  label: "Estimated NDD risk difference",
+  value: {
+    label: "Increased risk",
+    score: 0.12,
+    risk_with_covid: 0.32,
+    risk_without_covid: 0.2,
+    risk_difference: 0.12,
+    direction: "increased"
+  }
+};
+
 export const shapBlock: OutputBlock = {
   type: "shap",
   id: "shap_values",
@@ -142,6 +156,38 @@ export const shapBlock: OutputBlock = {
   value: [
     { feature_id: "phq9", feature_label: "PHQ-9", shap_value: 0.3 },
     { feature_id: "dose", feature_label: "Dose", shap_value: -0.2 }
+  ]
+};
+
+export const commuteShapBlock: OutputBlock = {
+  type: "shap",
+  id: "shap",
+  label: "Feature contributions",
+  value: [
+    {
+      feature_id: "covid_infection_severity",
+      feature_label: "Reported COVID-19 infection severity",
+      is_counterfactual_contrast: true,
+      shap_with_covid: 0.2,
+      shap_difference: 0.18,
+      shap_value: 0.18
+    },
+    {
+      feature_id: "months_since_covid",
+      feature_label: "Months since COVID-19",
+      is_counterfactual_contrast: true,
+      shap_with_covid: 0.03,
+      shap_difference: 0.04,
+      shap_value: 0.04
+    },
+    {
+      feature_id: "bmi",
+      feature_label: "Body mass index",
+      is_counterfactual_contrast: false,
+      shap_with_covid: 0.05,
+      shap_difference: 0,
+      shap_value: 0
+    }
   ]
 };
 

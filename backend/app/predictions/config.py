@@ -31,6 +31,10 @@ class RouteConfig(BaseModel):
     # into the patient-centric resolver; absent means the route is not
     # patient-centric (for example a legacy-only route).
     patient_inputs: dict[str, PatientInputSource] | None = None
+    # When true, a route feature with no stored or derived patient value may
+    # fall back to the feature's declared default. This keeps route defaults
+    # usable without writing them into every patient record.
+    patient_input_defaults: bool = False
     rate_limits: dict[str, str] | None = None
 
     @field_validator("id", "label", "provider", mode="before")

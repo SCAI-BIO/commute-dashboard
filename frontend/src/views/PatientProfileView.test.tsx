@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import type { PredictionRoute } from "../api";
 import { PatientProvider, type PatientApi } from "../context/PatientContext";
 import {
   erikaPatient,
@@ -96,9 +97,7 @@ describe("PatientProfileView", () => {
     expect(screen.getByLabelText("First name")).toHaveValue("Max");
     expect(screen.getByLabelText("Last name")).toHaveValue("Mustermann");
     expect(screen.getByLabelText("Date of birth")).toHaveValue("1985-12-10");
-    expect(screen.getByLabelText("Diagnosis")).toHaveValue(
-      "F33.1 — Major depressive disorder, recurrent, moderate"
-    );
+    expect(screen.queryByLabelText("Diagnosis")).not.toBeInTheDocument();
 
     expect(await screen.findByLabelText(/PHQ-9/)).toBeInTheDocument();
     expect(screen.getByLabelText("Adherence")).toBeInTheDocument();
@@ -111,7 +110,47 @@ describe("PatientProfileView", () => {
     expect(fetchMock.mock.calls.every((call) => !String(call[0]).includes("treatment-plans"))).toBe(true);
   });
 
-  it("saves demographics and only the edited clinical values through the patient API", async () => {
+  it("moves biological sex into demographics and removes the diagnosis field", async () => {
+    const routeWithSex: PredictionRoute = {
+      ...riskRoute,
+      features: [
+        ...riskRoute.features,
+        {
+          id: "sex_at_birth",
+          label: "Sex at birth",
+          dtype: "categorical",
+          default: 0,
+          category: "demographics",
+          options: [
+            { value: 0, label: "Male" },
+            { value: 1, label: "Female" },
+            { value: 2, label: "Other" }
+          ]
+        }
+      ]
+    };
+    installResolverFetch(() =>
+      json(
+        makeRouteInputs("risk-demo", maxPatient.id, { sex_at_birth: 1, phq9: 18 }, {
+          sources: {
+            sex_at_birth: { kind: "patient_feature", id: "sex_at_birth" },
+            phq9: { kind: "patient_feature", id: "phq9" }
+          }
+        })
+      )
+    );
+
+    renderProfile(patientApi(), { routes: [routeWithSex] });
+
+    const sex = await screen.findByLabelText("Sex at birth");
+    const demographics = screen.getByText("Demographics").closest("article");
+    const clinical = screen.getByText("Clinical features").closest("article");
+    expect(demographics).toContainElement(sex);
+    expect(clinical).not.toContainElement(sex);
+    expect(screen.queryByLabelText("Diagnosis")).not.toBeInTheDocument();
+  });
+
+  it("saves demographics and persists route defaults only where no value is stored", async () => {
     installResolverFetch();
     const update = vi.fn(async () => maxPatient);
     renderProfile(patientApi({ update }));
@@ -127,25 +166,29 @@ describe("PatientProfileView", () => {
       first_name: "Max",
       last_name: "Mustermann",
       date_of_birth: "1985-12-10",
-      diagnosis: "F33.1 — Major depressive disorder, recurrent, moderate",
-      clinical_features: { phq9: 20 }
+      clinical_features: { adherence: 75, dose: 100, group: 0, phq9: 20 }
     });
     expect(await screen.findByText("Patient saved.")).toBeInTheDocument();
   });
 
-  it("does not write a route default for a value the patient has not recorded", async () => {
+  it("accepts untouched route defaults without requiring a field edit", async () => {
     installResolverFetch();
     const update = vi.fn(async () => maxPatient);
     renderProfile(patientApi({ update }));
 
-    // Adherence has no stored patient value; the form shows the route default
-    // for context but saves nothing unless the user edits it.
     const adherence = await screen.findByLabelText("Adherence");
     expect(adherence).toHaveValue("75");
-    expect(screen.getAllByText(/Not recorded yet/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Using the route default/).length).toBeGreaterThan(0);
 
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
-    expect(update).not.toHaveBeenCalled();
+
+    await waitFor(() => expect(update).toHaveBeenCalledTimes(1));
+    expect(update).toHaveBeenCalledWith(maxPatient.id, {
+      first_name: "Max",
+      last_name: "Mustermann",
+      date_of_birth: "1985-12-10",
+      clinical_features: { adherence: 75, dose: 100, group: 0 }
+    });
   });
 
   it("skips routes without patient mappings and shows a clear message", async () => {

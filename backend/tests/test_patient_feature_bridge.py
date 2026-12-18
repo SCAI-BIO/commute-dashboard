@@ -461,6 +461,7 @@ def _breakdown_registry(
     *,
     patient_inputs: dict[str, Any] | None,
     features: list[FeatureSchema] | None = None,
+    patient_input_defaults: bool = False,
 ) -> PredictionRouteRegistry:
     provider = TestPatientRouteProvider()
     providers = ProviderRegistry()
@@ -472,6 +473,7 @@ def _breakdown_registry(
                 label="Route",
                 provider=TEST_PROVIDER_ID,
                 patient_inputs=patient_inputs,
+                patient_input_defaults=patient_input_defaults,
                 config={
                     "specs": [
                         feature.model_dump(exclude_none=True)
@@ -650,6 +652,36 @@ def test_explicit_default_source_counts_as_a_source() -> None:
     assert resolution.values == {"phq9": 20}
     assert resolution.missing == []
     assert resolution.sources["phq9"] == {"kind": "default", "value": 20}
+
+
+def test_route_feature_defaults_can_fill_missing_patient_values_without_persisting() -> None:
+    registry = _breakdown_registry(
+        patient_inputs={},
+        patient_input_defaults=True,
+    )
+
+    resolution = registry.resolve_patient_inputs(
+        "route",
+        type(
+            "Patient",
+            (),
+            {
+                "id": "patient-1",
+                "clinical_data": type(
+                    "ClinicalData", (), {"clinical_features": {}, "date_of_birth": None, "diagnosis": None}
+                )(),
+            },
+        )(),
+    )
+
+    assert resolution.values == {"phq9": 0}
+    assert resolution.missing == []
+    assert resolution.sources["phq9"] == {
+        "kind": "patient_feature",
+        "id": "phq9",
+        "default_applied": True,
+        "value": 0,
+    }
 
 
 # ---------------------------------------------------------------------------

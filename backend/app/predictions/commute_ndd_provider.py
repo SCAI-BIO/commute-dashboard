@@ -18,6 +18,7 @@ from pydantic import ValidationError
 
 from ..clients.llm_client import LLMClientError
 from ..defaults.commute_ndd_model import (
+    COVID_FEATURE_IDS,
     DEFAULT_CONTAMINATION,
     DEFAULT_N_ESTIMATORS,
     DEFAULT_N_SAMPLES,
@@ -217,7 +218,7 @@ class CommuteNddRoute:
                         OutputDescriptor(
                             type="shap",
                             id="shap",
-                            label="Feature contributions to the risk difference",
+                            label="Feature contributions",
                         ),
                         OutputDescriptor(
                             type="anomaly",
@@ -321,7 +322,7 @@ class CommuteNddRoute:
             OutputBlock(
                 type="shap",
                 id="shap",
-                label="Feature contributions to the risk difference",
+                label="Feature contributions",
                 value=shap_entries,
                 metadata={
                     "difference_definition": (
@@ -330,6 +331,7 @@ class CommuteNddRoute:
                     ),
                     "sum_tolerance": SHAP_SUM_TOLERANCE,
                     "sorted_by": "abs_shap_value",
+                    "counterfactual_contrast_features": list(COVID_FEATURE_IDS),
                 },
             ),
             OutputBlock(
@@ -394,6 +396,7 @@ class CommuteNddRoute:
                     "feature_id": feature_id,
                     "feature_label": feature.label,
                     "category": feature.category,
+                    "is_counterfactual_contrast": feature_id in COVID_FEATURE_IDS,
                     "selected_value": profile[feature_id],
                     "selected_value_label": llm_summary_service.format_commute_feature_value(
                         feature, profile[feature_id]

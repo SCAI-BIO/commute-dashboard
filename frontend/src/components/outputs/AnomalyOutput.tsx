@@ -1,21 +1,11 @@
 import type { OutputBlock } from "../../api";
 import { Card } from "../Card";
 import { JsonOutput } from "./JsonOutput";
-import { asRecord } from "./valueUtils";
-
-function booleanValue(value: unknown): boolean | null {
-  if (typeof value === "boolean") return value;
-  const record = asRecord(value);
-  if (!record) return null;
-  for (const key of ["anomaly", "is_anomaly", "detected", "value"]) {
-    if (typeof record[key] === "boolean") return record[key] as boolean;
-  }
-  return null;
-}
+import { anomalyDetected } from "./valueUtils";
 
 /** `anomaly` output: explicit yes/no state. */
 export function AnomalyOutput({ block }: { block: OutputBlock }) {
-  const detected = booleanValue(block.value);
+  const detected = anomalyDetected(block.value);
   if (detected === null) {
     return <JsonOutput block={block} />;
   }

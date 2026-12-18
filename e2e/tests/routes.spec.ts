@@ -5,21 +5,9 @@ const COMMUTE_ROUTE_ID = "commute-ndd-demo";
 const COMMUTE_ROUTE_LABEL = "NDD risk difference (demo)";
 const LEGACY_ROUTE_LABEL = "Treatment resistance (demo)";
 
-const COMMUTE_PATIENT_FEATURES = {
+const COMMUTE_EXPOSURE_FEATURES = {
   covid_infection_severity: 3,
-  months_since_covid: 12,
-  diabetes: 1,
-  hypertension: 1,
-  cardiovascular_disease: 0,
-  chronic_kidney_disease: 0,
-  immunosuppression: 0,
-  bmi: 29.5,
-  physical_activity_minutes_per_week: 60,
-  smoking_status: 1,
-  alcohol_units_per_week: 4,
-  diet_quality: 1,
-  cognitive_activity: 1,
-  sleep_hours: 6.5
+  months_since_covid: 12
 };
 
 async function openPatientProfile(page: Page, name: string): Promise<string> {
@@ -35,18 +23,19 @@ async function openPatientProfile(page: Page, name: string): Promise<string> {
 }
 
 /**
- * The seeded demo patients only carry the legacy clinical defaults. Populate
- * the canonical COMMUTE inputs through the API so the default route has every
- * required patient-derived value and can auto-predict.
+ * The seeded demo patients only carry the legacy clinical defaults. Record the
+ * exposure features, then rely on the route's declared defaults for the
+ * remaining inputs so the default route can auto-predict without editing every
+ * profile field.
  */
-async function seedCommutePatientFeatures(page: Page, profilePath: string): Promise<void> {
+async function seedCommuteExposure(page: Page, profilePath: string): Promise<void> {
   const patientId = profilePath.split("/").filter(Boolean).pop();
   const authorization = `Basic ${Buffer.from(
     `${E2E_AUTH_USERNAME}:${E2E_AUTH_PASSWORD}`
   ).toString("base64")}`;
   const response = await page.request.patch(`/api/patients/${patientId}`, {
     headers: { Authorization: authorization },
-    data: { clinical_features: COMMUTE_PATIENT_FEATURES }
+    data: { clinical_features: COMMUTE_EXPOSURE_FEATURES }
   });
   expect(response.ok()).toBeTruthy();
 }
@@ -62,7 +51,7 @@ test.describe("patient-centric result routes", () => {
 
   test("opens the COMMUTE default route, resolves patient inputs, and generates demo output", async ({ page }) => {
     const profilePath = await openPatientProfile(page, "Max Mustermann");
-    await seedCommutePatientFeatures(page, profilePath);
+    await seedCommuteExposure(page, profilePath);
 
     const routeNav = page.getByRole("navigation", { name: "Prediction routes" });
     await expect(
@@ -74,6 +63,7 @@ test.describe("patient-centric result routes", () => {
       new RegExp(`${profilePath}/routes/${COMMUTE_ROUTE_ID}$`)
     );
     await expect(page.getByText("Resolved from the patient record")).toBeVisible();
+    await expect(page.getByText("Missing inputs")).toHaveCount(0);
     const resolvedInputs = page.getByRole("region", { name: "Resolved patient inputs" });
     await expect(resolvedInputs.getByText(/Reported COVID-19 infection severity/)).toBeVisible();
     await expect(resolvedInputs.getByText(/Body mass index/)).toBeVisible();
@@ -82,8 +72,13 @@ test.describe("patient-centric result routes", () => {
     await expect(page.getByRole("slider")).toHaveCount(0);
     // Predictions run automatically; Explain sits below the SHAP output.
     await expect(page.getByRole("button", { name: "Calculate" })).toHaveCount(0);
-    await expect(page.getByText("Feature contributions")).toBeVisible({ timeout: 60_000 });
-    await expect(page.getByText(/Anomaly detected|No anomaly detected/)).toBeVisible();
+    await expect(page.getByText("Estimated NDD risk difference")).toBeVisible({
+      timeout: 60_000
+    });
+    await expect(page.getByText("Not exposed (baseline)")).toBeVisible();
+    await expect(page.getByText("With reported COVID-19")).toBeVisible();
+    await expect(page.getByText("Feature contributions")).toBeVisible();
+    await expect(page.getByText(/Anomaly detected|No anomaly/)).toBeVisible();
     await expect(page.getByRole("button", { name: "Explain" })).toBeVisible();
   });
 

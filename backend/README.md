@@ -276,6 +276,7 @@ descriptors fail application startup with an actionable error.
         "contamination": 0.05
       },
       "patient_inputs": {},
+      "patient_input_defaults": true,
       "rate_limits": { "predict": "30/minute", "explain": "10/minute; 100/day" }
     },
     {
@@ -305,8 +306,13 @@ The COMMUTE route is the configured demo default because it sets
 `default: true` and appears first; the registry does not hard-code a route id.
 It declares patient inputs so it is usable from the patient-centric frontend:
 an empty `patient_inputs` object opts in and uses identity matching against the
-canonical patient catalog (`age` is derived from `date_of_birth`). The legacy
-route keeps its existing mapping and remains buildable and predictable through
+canonical patient catalog (`age` is derived from `date_of_birth`).
+`patient_input_defaults: true` lets a route use each feature's declared default
+when the patient has no stored value, so the defaults shown in the profile are
+acceptable without editing every field. The fallback keeps the original source
+metadata and adds `default_applied: true` and the applied `value` in
+`inputs.sources`; it is never written to the patient record. The legacy route
+keeps its existing mapping and remains buildable and predictable through
 `legacy_route_id`, but `discoverable: false` hides it from
 `GET /api/prediction-routes`. Its medication/adherence features use explicit
 `default` sources because the canonical patient catalog deliberately excludes
@@ -318,6 +324,8 @@ Rules:
   If no route is marked, the first enabled, discoverable route is the default.
 - `discoverable: false` keeps a route buildable and predictable but hides it from
   discovery (used for legacy adapters).
+- `patient_input_defaults: true` opts a patient-centric route into using its
+  feature defaults for unrecorded patient values without persisting them.
 - Each route has its own features, output descriptors, provider config, and
   rate-limit metadata. `slowapi` limits are static at decoration time; the
   current defaults are applied to the generic endpoints, while `rate_limits` is
@@ -619,7 +627,8 @@ identity matching; explicit entries handle aliases, subsets, and derivations:
   "id": "commute-ndd-demo",
   "label": "NDD risk difference (demo)",
   "provider": "commute_ndd",
-  "patient_inputs": {}
+  "patient_inputs": {},
+  "patient_input_defaults": true
 }
 ```
 
@@ -635,6 +644,9 @@ Source kinds:
   date source).
 - `default` with `value`: an explicit constant for a route feature. This is the
   only way a required feature may avoid a patient source.
+- Route-level `patient_input_defaults: true`: when a patient value is absent,
+  fall back to the feature's own declared default. This is a route opt-in and
+  does not change the default behavior of other routes.
 
 A provider may instead expose `patient_input_mapping` on the built route, or a
 `patient_input_resolver` object with `mapping` and
@@ -800,7 +812,9 @@ naming them.
 `sex_at_birth` uses the canonical patient catalog coding. The route declares
 `patient_inputs` and resolves all inputs from the canonical patient feature
 catalog through the patient-input bridge (identity matching, with `age` derived
-from `date_of_birth`). It never reads a treatment plan.
+from `date_of_birth`). `patient_input_defaults: true` fills any unrecorded
+feature from this route catalog's default, so the profile defaults produce a
+valid prediction without editing every field. It never reads a treatment plan.
 
 ### Outputs
 
@@ -811,7 +825,11 @@ from `date_of_birth`). It never reads a treatment plan.
   counterfactual values, `shap_with_covid`, `shap_without_covid`,
   `shap_difference`, `abs_shap_value`, and `direction`, sorted by absolute
   difference. The sum of `shap_difference` approximates the risk difference
-  within the documented tolerance.
+  within the documented tolerance. Entries changed by the counterfactual carry
+  `is_counterfactual_contrast: true`; the frontend shows those as the defined
+  infection contrast and uses `shap_with_covid` to rank the remaining clinical
+  factors, so the two exposure features are not presented as independent
+  predictors.
 - `anomaly` (`id: anomaly`) is a boolean yes/no value with metadata naming the
   detector, contamination, and the explicit yes/no answer.
 - `text_explanation` (`id: explanation`) is returned only by `/explain`. The

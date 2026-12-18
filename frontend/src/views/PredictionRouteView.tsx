@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef } from "react";
 import type { PatientRecord, PredictionRoute } from "../api";
 import { Card } from "../components/Card";
 import { OutputList } from "../components/outputs/OutputList";
+import { anomalyDetected } from "../components/outputs/valueUtils";
 import { usePatientRouteInputs } from "../hooks/usePatientRouteInputs";
 import { resultEnvelope } from "../hooks/usePredictionRoutes";
 import {
@@ -99,6 +100,21 @@ export function PredictionRouteView({
   };
 
   const envelope = resultEnvelope(entry);
+  const anomalyOutput = envelope?.outputs.find((block) => block.type === "anomaly") ?? null;
+  const anomaly = anomalyOutput ? anomalyDetected(anomalyOutput.value) : null;
+  const displayEnvelope =
+    envelope && anomalyOutput
+      ? {
+          ...envelope,
+          outputs: envelope.outputs.filter((block) => block.id !== anomalyOutput.id)
+        }
+      : envelope;
+  const displayOutputs =
+    anomalyOutput && route.outputs
+      ? route.outputs.filter((descriptor) => descriptor.id !== anomalyOutput.id)
+      : route.outputs;
+  const displayRoute =
+    displayOutputs !== route.outputs ? { ...route, outputs: displayOutputs } : route;
   const isEmptyOutput =
     entry.predictionStatus === "success" &&
     envelope !== null &&
@@ -128,17 +144,37 @@ export function PredictionRouteView({
   return (
     <div className="space-y-4">
       <Card title={route.label}>
-        <p className="mb-2 text-sm text-slate-500 dark:text-slate-400">
-          Patient:{" "}
+        <div className="mb-2 flex flex-wrap items-center gap-2 text-sm text-slate-500 dark:text-slate-400">
+          <span>Patient:</span>
           <button
             type="button"
             onClick={onEditPatient}
             className="font-semibold text-slate-700 dark:text-slate-300 underline-offset-2 hover:underline"
           >
             {patientDisplayName(patient)}
-          </button>{" "}
-          · {patient.clinical_data.diagnosis}
-        </p>
+          </button>
+          {anomaly !== null && (
+            <span
+              className={
+                anomaly
+                  ? "rounded-md bg-rose-200/80 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide text-rose-900 dark:bg-rose-900/60 dark:text-rose-100"
+                  : "rounded-md bg-emerald-200/80 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide text-emerald-900 dark:bg-emerald-900/60 dark:text-emerald-100"
+              }
+            >
+              {anomaly ? "Anomaly detected" : "No anomaly"}
+            </span>
+          )}
+          <span>· {patient.clinical_data.diagnosis}</span>
+        </div>
+        {anomaly === true && (
+          <p
+            role="note"
+            className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-200"
+          >
+            Caution: The patient is classified as an outlier in the context of
+            the training dataset. Interpret predictions with care.
+          </p>
+        )}
         {route.description && (
           <p className="mb-5 text-sm leading-relaxed text-slate-500 dark:text-slate-400">
             {route.description}
@@ -282,7 +318,7 @@ export function PredictionRouteView({
         </p>
       )}
 
-      <OutputList route={route} envelope={envelope} />
+      <OutputList route={displayRoute} envelope={displayEnvelope} />
 
       {canExplain && envelope !== null && (
         <div className="flex flex-wrap items-center gap-3">

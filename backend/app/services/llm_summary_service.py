@@ -193,29 +193,32 @@ def _commute_influential_features(
     features_by_id = {getattr(feature, "id", ""): feature for feature in features}
     raising: list[dict[str, Any]] = []
     lowering: list[dict[str, Any]] = []
+    contrast: list[dict[str, Any]] = []
     for entry in shap_entries:
         feature_id = entry["feature_id"]
         feature = features_by_id.get(feature_id)
         difference = float(entry.get("shap_difference", entry.get("shap_value", 0.0)))
+        item = {
+            "feature_id": feature_id,
+            "feature_label": getattr(feature, "label", feature_id),
+            "selected_value": (
+                format_commute_feature_value(feature, values.get(feature_id))
+                if feature is not None
+                else values.get(feature_id)
+            ),
+            "shap_difference": round(difference, 6),
+        }
+        if entry.get("is_counterfactual_contrast"):
+            contrast.append(item)
+            continue
         if difference > 0 and len(raising) < MAX_COMMUTE_INFLUENTIAL_FEATURES:
             bucket = raising
         elif difference < 0 and len(lowering) < MAX_COMMUTE_INFLUENTIAL_FEATURES:
             bucket = lowering
         else:
             continue
-        bucket.append(
-            {
-                "feature_id": feature_id,
-                "feature_label": getattr(feature, "label", feature_id),
-                "selected_value": (
-                    format_commute_feature_value(feature, values.get(feature_id))
-                    if feature is not None
-                    else values.get(feature_id)
-                ),
-                "shap_difference": round(difference, 6),
-            }
-        )
-    return {"raising": raising, "lowering": lowering}
+        bucket.append(item)
+    return {"raising": raising, "lowering": lowering, "contrast": contrast}
 
 
 def build_commute_ndd_llm_prompt(
@@ -254,10 +257,12 @@ def build_commute_ndd_llm_prompt(
         "anomaly_flag": bool(is_anomaly),
         "features_raising_risk": influential["raising"],
         "features_lowering_risk": influential["lowering"],
+        "counterfactual_contrast": influential["contrast"],
         "rules": [
             "Use plain language and keep the explanation to 2-4 short sentences.",
             "Only mention features and values supplied in this payload.",
-            "Explain the SHAP difference as the feature's contribution to the model's risk difference.",
+            "Explain the counterfactual_contrast as the defined with-infection versus without-infection comparison; do not describe those features as independent clinical predictors.",
+            "Use features_raising_risk and features_lowering_risk only for clinical factors.",
             "State that this is a synthetic demonstration model, not a validated COMMUTE model.",
             "State that the risk difference is model-based, not a validated causal estimate.",
             "Do not mention treatment resistance, depression, antidepressants, or treatment plans.",
