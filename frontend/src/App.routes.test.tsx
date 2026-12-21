@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { PredictionRoute } from "./api";
 import type { PredictionRoutesApi } from "./hooks/usePredictionRoutes";
 import type { PatientsApi } from "./hooks/usePatients";
 import type { AuthApi } from "./hooks/useAuth";
@@ -293,6 +294,85 @@ describe("App patient-centric routing", () => {
 
     await waitFor(() => expect(window.location.pathname).toBe("/patients"));
     expect(await screen.findByRole("heading", { name: "Patients" })).toBeInTheDocument();
+  });
+
+  it("deep-links and switches between configured route views via the URL query", async () => {
+    const bothViewsRoute: PredictionRoute = {
+      ...riskRoute,
+      views: ["medical", "patient"],
+      patient_view: {
+        introduction: "Plain-language route introduction.",
+        result_explanation: "Plain-language result explanation."
+      }
+    };
+    const predict = vi.fn(async () => {});
+    window.history.pushState(
+      {},
+      "",
+      `/patients/${maxPatient.id}/routes/risk-demo?view=patient`
+    );
+    renderApp({
+      discovery: routesApi(
+        {
+          status: "ready",
+          routes: [bothViewsRoute, survivalRoute],
+          defaultRouteId: "risk-demo"
+        },
+        { predict }
+      )
+    });
+
+    expect(
+      await screen.findByRole("heading", { name: "Welcome, Max." })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Plain-language route introduction.")
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText("Resolved from the patient record")
+    ).not.toBeInTheDocument();
+    await waitFor(() => expect(predict).toHaveBeenCalledTimes(1));
+
+    fireEvent.click(screen.getByRole("button", { name: "Medical" }));
+
+    expect(
+      await screen.findByText("Resolved from the patient record")
+    ).toBeInTheDocument();
+    expect(window.location.pathname).toBe(
+      `/patients/${maxPatient.id}/routes/risk-demo`
+    );
+    expect(window.location.search).toBe("?view=medical");
+    expect(predict).toHaveBeenCalledTimes(1);
+  });
+
+  it("falls back to the first configured view for an unknown view query", async () => {
+    const bothViewsRoute: PredictionRoute = {
+      ...riskRoute,
+      views: ["medical", "patient"],
+      patient_view: {
+        introduction: "Plain-language route introduction.",
+        result_explanation: "Plain-language result explanation."
+      }
+    };
+    window.history.pushState(
+      {},
+      "",
+      `/patients/${maxPatient.id}/routes/risk-demo?view=not-a-view`
+    );
+    renderApp({
+      discovery: routesApi({
+        status: "ready",
+        routes: [bothViewsRoute],
+        defaultRouteId: "risk-demo"
+      })
+    });
+
+    expect(
+      await screen.findByText("Resolved from the patient record")
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "Welcome, Max." })
+    ).not.toBeInTheDocument();
   });
 
   it("shows a not-found route message with a link to the first route", async () => {

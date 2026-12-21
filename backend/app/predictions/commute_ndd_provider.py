@@ -34,7 +34,12 @@ from ..defaults.commute_ndd_model import (
 from ..defaults.commute_ndd_data import RANDOM_STATE
 from ..schemas.prediction_envelope import OutputBlock, OutputDescriptor
 from ..services import llm_summary_service
-from .base import InvalidProviderConfigError, PredictionRoute, RouteDescriptor
+from .base import (
+    InvalidProviderConfigError,
+    PatientViewContent,
+    PredictionRoute,
+    RouteDescriptor,
+)
 from .config import RouteConfig
 from .features import FeatureSchema, validate_feature_schemas
 
@@ -72,6 +77,20 @@ COUNTERFACTUAL_DESCRIPTION = (
     "(covid_infection_severity=3 and months_since_covid=12) compared with the "
     "same profile with both exposure features set to 0. The exposure is a demo "
     "assumption, not patient-reported severity."
+)
+
+PATIENT_INTRODUCTION = (
+    "Welcome to your COMMUTE assessment summary. This page explains the "
+    "factors associated with your estimated NDD risk difference in plain "
+    "language, using the health information you have shared."
+)
+
+PATIENT_RESULT_EXPLANATION = (
+    "This assessment compares two model-based estimates for your profile: one "
+    "with a fixed, modeled COVID-19 exposure and one without it. The difference "
+    "between them is your estimated NDD risk difference. This is a "
+    "demonstration estimate only; it is not a diagnosis, a validated causal "
+    "prediction, or a treatment recommendation."
 )
 
 EXPLAIN_GLOBAL_DAILY_CAP = int(os.getenv("EXPLAIN_GLOBAL_DAILY_CAP", "5000"))
@@ -260,6 +279,10 @@ class CommuteNddRoute:
                         ),
                     ],
                     disclaimer=DISCLAIMER,
+                    patient_view=PatientViewContent(
+                        introduction=PATIENT_INTRODUCTION,
+                        result_explanation=PATIENT_RESULT_EXPLANATION,
+                    ),
                     model_metadata={
                         "demo": True,
                         "validated": False,

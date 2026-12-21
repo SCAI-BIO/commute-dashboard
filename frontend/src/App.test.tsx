@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
 import { setBasicAuthHeader } from "./api";
 import { SELECTED_PATIENT_STORAGE_KEY } from "./constants";
+import type { PredictionRoute, PredictionRoutesResponse } from "./api";
 import {
   classificationBlock,
   makeEnvelope,
@@ -25,9 +26,14 @@ function json(body: unknown, status = 200): Response {
 type FetchMockOptions = {
   authEnabled: boolean;
   failDiscoveryOnce?: boolean;
+  discovery?: PredictionRoutesResponse;
 };
 
-function installFetchMock({ authEnabled, failDiscoveryOnce = false }: FetchMockOptions) {
+function installFetchMock({
+  authEnabled,
+  failDiscoveryOnce = false,
+  discovery = predictionRoutesResponse
+}: FetchMockOptions) {
   let discoveryAttempts = 0;
   const predictEnvelope = makeEnvelope("risk-demo", [classificationBlock, shapBlock]);
   const explainEnvelope = makeEnvelope("risk-demo", [
@@ -51,7 +57,7 @@ function installFetchMock({ authEnabled, failDiscoveryOnce = false }: FetchMockO
       if (failDiscoveryOnce && discoveryAttempts === 1) {
         return json({ detail: "Discovery unavailable." }, 500);
       }
-      return json(predictionRoutesResponse);
+      return json(discovery);
     }
 
     const inputMatch = /\/api\/patients\/([^/]+)\/routes\/([^/]+)\/inputs$/.exec(url);
@@ -157,6 +163,103 @@ describe("App", () => {
       });
     });
     expect(screen.getByText("Feature contributions")).toBeInTheDocument();
+  });
+
+  it("switches between Patient and Medical views without a duplicate prediction request", async () => {
+    const bothViewsRoute: PredictionRoute = {
+      ...riskRoute,
+      views: ["medical", "patient"],
+      patient_view: {
+        introduction: "Plain-language route introduction.",
+        result_explanation: "Plain-language result explanation."
+      },
+      features: riskRoute.features.map((feature) => ({
+        ...feature,
+        patient_guidance: {
+          negative_contribution: `${feature.label} negative guidance.`,
+          positive_contribution: `${feature.label} positive guidance.`
+        }
+      }))
+    };
+    const discovery: PredictionRoutesResponse = {
+      ...predictionRoutesResponse,
+      routes: [bothViewsRoute]
+    };
+    openRiskRoute();
+    const fetchMock = installFetchMock({ authEnabled: false, discovery });
+    render(<App />);
+
+    await screen.findByText("Resolved from the patient record");
+    expect(await screen.findByText("68.0%")).toBeInTheDocument();
+    const predictCalls = () =>
+      fetchMock.mock.calls.filter((call) =>
+        (call[0] as string).endsWith(riskRoute.endpoints.predict)
+      );
+    await waitFor(() => expect(predictCalls()).toHaveLength(1));
+
+    fireEvent.click(screen.getByRole("button", { name: "Patient" }));
+
+    expect(
+      await screen.findByRole("heading", { name: "Welcome, Max." })
+    ).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Your Strengths" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Action Items" })).toBeInTheDocument();
+    expect(screen.getByText("PHQ-9 positive guidance.")).toBeInTheDocument();
+    expect(screen.getByText("Dose negative guidance.")).toBeInTheDocument();
+    expect(screen.queryByText("Resolved from the patient record")).not.toBeInTheDocument();
+    expect(screen.queryByText("Feature contributions")).not.toBeInTheDocument();
+    expect(window.location.search).toBe("?view=patient");
+    expect(predictCalls()).toHaveLength(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "Medical" }));
+    expect(await screen.findByText("Resolved from the patient record")).toBeInTheDocument();
+    expect(window.location.search).toBe("?view=medical");
+    expect(predictCalls()).toHaveLength(1);
+  });
+
+  it("deep-links directly to the patient view and reuses the prediction envelope", async () => {
+    const bothViewsRoute: PredictionRoute = {
+      ...riskRoute,
+      views: ["medical", "patient"],
+      patient_view: {
+        introduction: "Plain-language route introduction.",
+        result_explanation: "Plain-language result explanation."
+      },
+      features: riskRoute.features.map((feature) => ({
+        ...feature,
+        patient_guidance: {
+          negative_contribution: `${feature.label} negative guidance.`,
+          positive_contribution: `${feature.label} positive guidance.`
+        }
+      }))
+    };
+    const discovery: PredictionRoutesResponse = {
+      ...predictionRoutesResponse,
+      routes: [bothViewsRoute]
+    };
+    window.sessionStorage.setItem(SELECTED_PATIENT_STORAGE_KEY, maxPatient.id);
+    window.history.pushState(
+      {},
+      "",
+      `/patients/${maxPatient.id}/routes/risk-demo?view=patient`
+    );
+    const fetchMock = installFetchMock({ authEnabled: false, discovery });
+    render(<App />);
+
+    expect(
+      await screen.findByRole("heading", { name: "Welcome, Max." })
+    ).toBeInTheDocument();
+    expect(await screen.findByText("PHQ-9 positive guidance.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Patient" })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+    expect(screen.queryByText("Resolved from the patient record")).not.toBeInTheDocument();
+    expect(
+      fetchMock.mock.calls.filter((call) =>
+        (call[0] as string).endsWith(riskRoute.endpoints.predict)
+      )
+    ).toHaveLength(1);
   });
 
   it("runs explain without losing the resolved inputs", async () => {

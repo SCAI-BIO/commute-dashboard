@@ -1,3 +1,4 @@
+import type { RouteView } from "../api";
 import {
   AUTH_HEADER_STORAGE_KEY,
   LEGACY_RESULT_ROUTE_IDS,
@@ -49,8 +50,28 @@ export function patientPath(patientId: string): string {
 }
 
 /** Canonical URL for one patient's view of a discovered route. */
-export function patientRoutePath(patientId: string, routeId: string): string {
-  return `${patientPath(patientId)}/routes/${encodeURIComponent(routeId)}`;
+export function patientRoutePath(
+  patientId: string,
+  routeId: string,
+  view?: RouteView | null
+): string {
+  const path = `${patientPath(patientId)}/routes/${encodeURIComponent(routeId)}`;
+  return view ? withViewParam(path, view) : path;
+}
+
+/** Parse the optional `?view=medical|patient` route presentation query. */
+export function parseViewParam(search: string): RouteView | null {
+  const value = new URLSearchParams(search).get("view");
+  return value === "medical" || value === "patient" ? value : null;
+}
+
+/** Preserve other query parameters while setting the route's view query. */
+export function withViewParam(path: string, view: RouteView): string {
+  const queryIndex = path.indexOf("?");
+  const pathname = queryIndex === -1 ? path : path.slice(0, queryIndex);
+  const params = new URLSearchParams(queryIndex === -1 ? "" : path.slice(queryIndex + 1));
+  params.set("view", view);
+  return `${pathname}?${params.toString()}`;
 }
 
 function decodeSegment(segment: string): string {

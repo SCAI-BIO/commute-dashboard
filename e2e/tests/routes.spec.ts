@@ -68,6 +68,59 @@ test.describe("patient-centric result routes", () => {
     ).toHaveCount(0);
     await expect(page.getByText(/Anomaly detected|No anomaly/)).toBeVisible();
     await expect(page.getByRole("button", { name: "Explain" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Medical" })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+    await expect(page.getByRole("button", { name: "Patient" })).toBeVisible();
+  });
+
+  test("switches the COMMUTE route between patient and medical views and deep-links", async ({
+    page
+  }) => {
+    const profilePath = await openPatientProfile(page, "Max Mustermann");
+    const routeUrl = `${new URL(page.url()).origin}${profilePath}/routes/${COMMUTE_ROUTE_ID}`;
+    await page.goto(`${routeUrl}?view=patient`);
+
+    await expect(page).toHaveURL(/\?view=patient$/);
+    await expect(page.getByRole("heading", { name: "Welcome, Max." })).toBeVisible();
+    await expect(page.getByText(/Welcome to your COMMUTE assessment summary/i)).toBeVisible();
+    await expect(page.getByText(/compares two model-based estimates/i)).toBeVisible();
+    await expect(page.getByText("Resolved from the patient record")).toHaveCount(0);
+    await expect(page.getByText("Risk-difference feature contributions")).toHaveCount(0);
+    await expect(page.getByText(/Anomaly detected|No anomaly/)).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Explain" })).toHaveCount(0);
+
+    const strengths = page
+      .locator("article")
+      .filter({ has: page.getByRole("heading", { name: "Your Strengths" }) });
+    const actionItems = page
+      .locator("article")
+      .filter({ has: page.getByRole("heading", { name: "Action Items" }) });
+    await expect(strengths).toBeVisible();
+    await expect(actionItems).toBeVisible();
+    await expect(strengths.locator("li")).toHaveCount(3);
+    await expect(actionItems.locator("li")).toHaveCount(3);
+    await expect(strengths.getByText(/associated with/i).first()).toBeVisible();
+    await expect(actionItems.getByText(/associated with/i).first()).toBeVisible();
+    await expect(page.getByText(/model-based comparison, not a validated causal estimate/i)).toBeVisible();
+
+    await page.getByRole("button", { name: "Medical" }).click();
+    await expect(page).toHaveURL(/\?view=medical$/);
+    await expect(page.getByText("Resolved from the patient record")).toBeVisible();
+    await expect(page.getByText("Risk-difference feature contributions")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Welcome, Max." })).toHaveCount(0);
+
+    await page.goto(`${routeUrl}?view=medical`);
+    await expect(page.getByText("Risk-difference feature contributions")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Welcome, Max." })).toHaveCount(0);
+
+    await page.goto(`${routeUrl}?view=unknown`);
+    await expect(page.getByText("Resolved from the patient record")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Medical" })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
   });
 
   test("legacy result paths re-enter the selected patient's default route flow", async ({ page }) => {

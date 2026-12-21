@@ -14,10 +14,12 @@ import {
 import {
   getStoredSelectedPatientId,
   parseAppLocation,
+  parseViewParam,
   patientPath,
   patientRoutePath,
   patientsPath,
-  persistSelectedPatientId
+  persistSelectedPatientId,
+  withViewParam
 } from "./lib/auth";
 import { isLegacyRoleResultId } from "./lib/legacyRoutes";
 import { patientDisplayName } from "./lib/patientFormat";
@@ -46,13 +48,20 @@ function AppContent() {
   const patientsApi = usePatients(authenticated);
   const discovery = usePredictionRoutes(authenticated);
 
-  const [pathname, setPathname] = useState(() => window.location.pathname);
+  const [locationState, setLocationState] = useState(() => ({
+    pathname: window.location.pathname,
+    search: window.location.search
+  }));
   const [selectedPatientId, setSelectedPatientId] = useState<string | null>(() =>
     getStoredSelectedPatientId()
   );
 
   useEffect(() => {
-    const onPopState = () => setPathname(window.location.pathname);
+    const onPopState = () =>
+      setLocationState({
+        pathname: window.location.pathname,
+        search: window.location.search
+      });
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
   }, []);
@@ -64,14 +73,16 @@ function AppContent() {
 
   const navigate = useCallback(
     (path: string, options: { replace?: boolean } = {}) => {
-      if (window.location.pathname !== path) {
+      const currentPath = `${window.location.pathname}${window.location.search}`;
+      if (currentPath !== path) {
         if (options.replace) {
           window.history.replaceState({}, "", path);
         } else {
           window.history.pushState({}, "", path);
         }
       }
-      setPathname(path);
+      const url = new URL(path, window.location.origin);
+      setLocationState({ pathname: url.pathname, search: url.search });
     },
     []
   );
@@ -85,7 +96,7 @@ function AppContent() {
   const patients = patientsApi.state.status === "ready" ? patientsApi.state.patients : [];
   const selectedPatient =
     patients.find((patient) => patient.id === selectedPatientId) ?? null;
-  const location = parseAppLocation(pathname);
+  const location = parseAppLocation(locationState.pathname);
   // A patient id in the URL is authoritative for navigation even before the
   // selection effect runs (for example on a hard refresh of a route URL).
   const urlSelectedPatient =
@@ -352,6 +363,10 @@ function AppContent() {
         onCalculate={(values) => void discovery.predict(route, patient.id, values)}
         onExplain={(values) => void discovery.explain(route, patient.id, values)}
         onInvalidateResult={discovery.clearResult}
+        view={parseViewParam(locationState.search)}
+        onViewChange={(nextView) =>
+          navigate(withViewParam(patientRoutePath(patient.id, route.id), nextView))
+        }
       />
     );
   }

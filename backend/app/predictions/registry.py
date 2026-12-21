@@ -98,6 +98,17 @@ class PredictionRouteRegistry:
                     raise RouteContractError(
                         f"Route '{route_config.id}' returned descriptor id '{descriptor.id}'."
                     )
+                if "patient" in route_config.views:
+                    if not any(output.type == "shap" for output in descriptor.outputs):
+                        raise RouteContractError(
+                            f"Route '{route_config.id}' selects the 'patient' view "
+                            "but declares no 'shap' output."
+                        )
+                    if descriptor.patient_view is None:
+                        raise RouteContractError(
+                            f"Route '{route_config.id}' selects the 'patient' view "
+                            "but has no patient_view introduction/result explanation."
+                        )
             except ComponentLoadError as exc:
                 self._unavailable[route_config.id] = exc
                 continue
@@ -179,28 +190,30 @@ class PredictionRouteRegistry:
             }
             if built.supports_explain:
                 endpoints["explain"] = f"/api/prediction-routes/{route_config.id}/explain"
-            routes.append(
-                {
-                    "id": route_config.id,
-                    "label": route_config.label,
-                    "description": route_config.description,
-                    "provider": route_config.provider,
-                    "order": order,
-                    "default": route_config.id == default_route_id,
-                    "schema_version": SCHEMA_VERSION,
-                    "features": [
-                        feature.model_dump(exclude_none=True)
-                        for feature in built.descriptor.features
-                    ],
-                    "outputs": [
-                        output.model_dump(exclude_none=True)
-                        for output in built.descriptor.outputs
-                    ],
-                    "endpoints": endpoints,
-                    "rate_limits": dict(route_config.rate_limits or {}),
-                    "supports_explain": built.supports_explain,
-                }
-            )
+            route_payload: dict[str, Any] = {
+                "id": route_config.id,
+                "label": route_config.label,
+                "description": route_config.description,
+                "provider": route_config.provider,
+                "order": order,
+                "default": route_config.id == default_route_id,
+                "views": list(route_config.views),
+                "schema_version": SCHEMA_VERSION,
+                "features": [
+                    feature.model_dump(exclude_none=True)
+                    for feature in built.descriptor.features
+                ],
+                "outputs": [
+                    output.model_dump(exclude_none=True)
+                    for output in built.descriptor.outputs
+                ],
+                "endpoints": endpoints,
+                "rate_limits": dict(route_config.rate_limits or {}),
+                "supports_explain": built.supports_explain,
+            }
+            if built.descriptor.patient_view is not None:
+                route_payload["patient_view"] = built.descriptor.patient_view.model_dump()
+            routes.append(route_payload)
         return {
             "schema_version": SCHEMA_VERSION,
             "default_route_id": default_route_id,

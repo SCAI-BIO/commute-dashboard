@@ -7,6 +7,21 @@ let basicAuthHeader: string | null = null;
 /** Presentation hint supplied by a prediction route for a feature input. */
 export type FeatureWidget = "slider" | "number" | "select";
 
+/** Presentation modes a prediction route may offer. */
+export type RouteView = "medical" | "patient";
+
+/** Optional direction-specific plain-language text stored on a route feature. */
+export type PatientGuidance = {
+  negative_contribution?: string | null;
+  positive_contribution?: string | null;
+};
+
+/** Optional route-owned plain-language content for the patient view. */
+export type PatientViewContent = {
+  introduction: string;
+  result_explanation: string;
+};
+
 export type FeatureOption = {
   label: string;
   /** Categorical codes are numeric in the current backend contract. */
@@ -32,6 +47,7 @@ export type FeatureSchema = {
   widget?: FeatureWidget;
   unit?: string;
   help?: string;
+  patient_guidance?: PatientGuidance | null;
 };
 
 /** A patient record from `GET /api/patients`. */
@@ -135,6 +151,10 @@ export type PredictionRoute = {
   id: string;
   label: string;
   description?: string;
+  /** Configured view modes; absent discovery responses default to medical. */
+  views?: RouteView[];
+  /** Route-owned patient-view introduction and result explanation. */
+  patient_view?: PatientViewContent | null;
   features: FeatureSchema[];
   outputs: OutputDescriptor[];
   endpoints: PredictionRouteEndpoints;

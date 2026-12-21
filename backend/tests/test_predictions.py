@@ -203,6 +203,7 @@ def make_descriptor(
     features: list[FeatureSchema] | None = None,
     outputs: list[OutputDescriptor] | None = None,
     metadata: dict[str, Any] | None = None,
+    patient_view: dict[str, Any] | None = None,
 ):
     from app.predictions.base import RouteDescriptor
 
@@ -212,6 +213,7 @@ def make_descriptor(
         description=route_config.description,
         features=features if features is not None else [numeric_feature()],
         outputs=outputs or [output_descriptor()],
+        patient_view=patient_view,
         model_metadata=metadata or {},
     )
 
@@ -998,6 +1000,234 @@ def test_global_registry_is_used_by_endpoints(
     registry = get_prediction_route_registry()
 
     assert [route_id for route_id in registry._routes] == ["route-a"]
+
+
+# ---------------------------------------------------------------------------
+# Route view modes and patient-view contracts
+# ---------------------------------------------------------------------------
+
+
+def test_route_views_default_to_medical_and_validate_values() -> None:
+    default_route = RouteConfig.model_validate(
+        {"id": "one", "label": "One", "provider": "p"}
+    )
+    assert default_route.views == ["medical"]
+
+    configured = RouteConfig.model_validate(
+        {"id": "two", "label": "Two", "provider": "p", "views": ["patient", "medical"]}
+    )
+    assert configured.views == ["patient", "medical"]
+
+    with pytest.raises(ValidationError, match="views must contain at least one view"):
+        RouteConfig.model_validate(
+            {"id": "three", "label": "Three", "provider": "p", "views": []}
+        )
+    with pytest.raises(ValidationError, match="duplicate view"):
+        RouteConfig.model_validate(
+            {
+                "id": "four",
+                "label": "Four",
+                "provider": "p",
+                "views": ["medical", "medical"],
+            }
+        )
+    with pytest.raises(ValidationError):
+        RouteConfig.model_validate(
+            {"id": "five", "label": "Five", "provider": "p", "views": ["clinician"]}
+        )
+
+
+def test_medical_only_route_needs_no_patient_view_contract() -> None:
+    provider = simple_regression_provider(lambda values: values["x"])
+    registry = make_registry([route_config("med", "dummy")], [provider])
+
+    route = registry.discovery()["routes"][0]
+
+    assert route["views"] == ["medical"]
+    assert "patient_view" not in route
+
+
+def test_patient_view_discovery_exposes_content_and_feature_guidance() -> None:
+    def builder(route_config: RouteConfig):
+        descriptor = make_descriptor(
+            route_config,
+            features=[
+                numeric_feature(
+                    "x",
+                    patient_guidance={
+                        "negative_contribution": "X is linked to a lower outcome.",
+                        "positive_contribution": "X is linked to a higher outcome.",
+                    },
+                ),
+                numeric_feature(
+                    "y",
+                    patient_guidance={"negative_contribution": "Only negative text."},
+                ),
+                numeric_feature("z"),
+            ],
+            outputs=[output_descriptor("shap", "contributions")],
+            patient_view={
+                "introduction": "Plain-language introduction.",
+                "result_explanation": "Plain-language result explanation.",
+            },
+        )
+        return PredictOnlyRoute(
+            descriptor,
+            lambda values: [
+                output_block("shap", [{"feature_id": "x", "shap_value": -0.2}], "contributions")
+            ],
+        )
+
+    registry = make_registry(
+        [route_config("generic-patient", "dummy", views=["patient"])],
+        [FunctionProvider("dummy", builder)],
+    )
+
+    route = registry.discovery()["routes"][0]
+    assert route["views"] == ["patient"]
+    assert route["patient_view"] == {
+        "introduction": "Plain-language introduction.",
+        "result_explanation": "Plain-language result explanation.",
+    }
+    features = {feature["id"]: feature for feature in route["features"]}
+    assert features["x"]["patient_guidance"] == {
+        "negative_contribution": "X is linked to a lower outcome.",
+        "positive_contribution": "X is linked to a higher outcome.",
+    }
+    assert features["y"]["patient_guidance"] == {
+        "negative_contribution": "Only negative text."
+    }
+    assert "patient_guidance" not in features["z"]
+
+
+def test_optional_partial_and_empty_patient_guidance_does_not_fail_startup() -> None:
+    def builder(route_config: RouteConfig):
+        descriptor = make_descriptor(
+            route_config,
+            features=[
+                numeric_feature("missing"),
+                numeric_feature("empty_block", patient_guidance={}),
+                numeric_feature(
+                    "empty_text",
+                    patient_guidance={
+                        "negative_contribution": "   ",
+                        "positive_contribution": "",
+                    },
+                ),
+                numeric_feature(
+                    "partial",
+                    patient_guidance={"positive_contribution": "Only positive text."},
+                ),
+            ],
+            outputs=[output_descriptor("shap", "shap")],
+            patient_view={
+                "introduction": "Introduction.",
+                "result_explanation": "Explanation.",
+            },
+        )
+        return PredictOnlyRoute(
+            descriptor,
+            lambda values: [output_block("shap", [], "shap")],
+        )
+
+    registry = make_registry(
+        [route_config("optional-guidance", "dummy", views=["patient"])],
+        [FunctionProvider("dummy", builder)],
+    )
+
+    features = {feature["id"]: feature for feature in registry.discovery()["routes"][0]["features"]}
+    assert set(features) == {"missing", "empty_block", "empty_text", "partial"}
+    assert features["empty_text"].get("patient_guidance", {}).get("negative_contribution") is None
+    assert features["partial"]["patient_guidance"] == {
+        "positive_contribution": "Only positive text."
+    }
+
+
+def test_patient_view_route_requires_a_shap_output() -> None:
+    def builder(route_config: RouteConfig):
+        descriptor = make_descriptor(
+            route_config,
+            outputs=[output_descriptor("regression", "out")],
+            patient_view={
+                "introduction": "Introduction.",
+                "result_explanation": "Explanation.",
+            },
+        )
+        return PredictOnlyRoute(
+            descriptor,
+            lambda values: [output_block("regression", {"value": 1}, "out")],
+        )
+
+    with pytest.raises(RouteContractError, match="shap"):
+        make_registry(
+            [route_config("patient-missing-shap", "dummy", views=["patient"])],
+            [FunctionProvider("dummy", builder)],
+        )
+
+
+def test_patient_view_route_requires_introduction_and_result_explanation() -> None:
+    def builder(route_config: RouteConfig):
+        descriptor = make_descriptor(
+            route_config,
+            outputs=[output_descriptor("shap", "shap")],
+            patient_view=None,
+        )
+        return PredictOnlyRoute(
+            descriptor,
+            lambda values: [output_block("shap", [], "shap")],
+        )
+
+    with pytest.raises(RouteContractError, match="patient_view"):
+        make_registry(
+            [route_config("patient-missing-content", "dummy", views=["patient"])],
+            [FunctionProvider("dummy", builder)],
+        )
+
+
+@pytest.mark.parametrize(
+    "patient_view",
+    [
+        {"introduction": "   ", "result_explanation": "Explanation."},
+        {"introduction": "Introduction.", "result_explanation": ""},
+        {"introduction": "Introduction."},
+        "not-an-object",
+    ],
+)
+def test_patient_view_rejects_malformed_introduction_or_result(patient_view: Any) -> None:
+    from app.predictions.base import RouteDescriptor
+
+    with pytest.raises(ValidationError):
+        RouteDescriptor(
+            id="route-a",
+            label="Route A",
+            outputs=[output_descriptor("shap", "shap")],
+            patient_view=patient_view,
+        )
+
+
+def test_patient_view_validation_applies_to_routes_offering_both_views() -> None:
+    def builder(route_config: RouteConfig):
+        descriptor = make_descriptor(
+            route_config,
+            outputs=[output_descriptor("shap", "shap")],
+            patient_view={
+                "introduction": "Introduction.",
+                "result_explanation": "Explanation.",
+            },
+        )
+        return PredictOnlyRoute(
+            descriptor,
+            lambda values: [output_block("shap", [], "shap")],
+        )
+
+    registry = make_registry(
+        [route_config("both-views", "dummy", views=["medical", "patient"])],
+        [FunctionProvider("dummy", builder)],
+    )
+
+    route = registry.discovery()["routes"][0]
+    assert route["views"] == ["medical", "patient"]
+    assert route["patient_view"]["introduction"] == "Introduction."
 
 
 # ---------------------------------------------------------------------------

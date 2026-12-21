@@ -5,11 +5,13 @@ import {
   isLegacyResultPath,
   parseAppLocation,
   parseResultRouteId,
+  parseViewParam,
   patientPath,
   patientRoutePath,
   patientsPath,
   persistSelectedPatientId,
-  resultPath
+  resultPath,
+  withViewParam
 } from "./auth";
 
 describe("result-route path helpers", () => {
@@ -43,6 +45,22 @@ describe("patient-centric path helpers", () => {
     expect(patientPath("patient 1")).toBe("/patients/patient%201");
     expect(patientRoutePath("patient 1", "risk demo")).toBe(
       "/patients/patient%201/routes/risk%20demo"
+    );
+    expect(patientRoutePath("patient 1", "risk demo", "patient")).toBe(
+      "/patients/patient%201/routes/risk%20demo?view=patient"
+    );
+  });
+
+  it("parses and sets the optional route view query while preserving other params", () => {
+    expect(parseViewParam("?view=patient")).toBe("patient");
+    expect(parseViewParam("?view=medical&foo=bar")).toBe("medical");
+    expect(parseViewParam("?view=unknown")).toBeNull();
+    expect(parseViewParam("")).toBeNull();
+    expect(withViewParam("/patients/p1/routes/r1", "patient")).toBe(
+      "/patients/p1/routes/r1?view=patient"
+    );
+    expect(withViewParam("/patients/p1/routes/r1?foo=bar&view=medical", "patient")).toBe(
+      "/patients/p1/routes/r1?foo=bar&view=patient"
     );
   });
 

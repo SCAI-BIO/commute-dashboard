@@ -288,6 +288,63 @@ Rules:
   and `/api/prediction-routes/{route_id}/explain`. No route id is hard-coded in
   HTTP handlers.
 
+### Route views and patient-facing SHAP guidance
+
+Each route config may declare a non-empty, duplicate-free `views` list using
+`medical` and/or `patient`. The first entry is the route page's default view
+when the URL query parameter is absent, unknown, or not supported by the route.
+Omitting `views` keeps the historical medical-only behavior (`["medical"]`):
+
+```json
+{
+  "id": "commute-ndd-demo",
+  "label": "NDD risk difference (demo)",
+  "views": ["medical", "patient"],
+  "provider": "commute_ndd"
+}
+```
+
+Routes that select `patient` must declare a `shap` output and a patient-view
+contract on their `RouteDescriptor` (returned in discovery as `patient_view`):
+
+```json
+{
+  "patient_view": {
+    "introduction": "Plain-language introduction for the selected patient.",
+    "result_explanation": "Short plain-language explanation of the route result."
+  }
+}
+```
+
+Both texts must be non-empty strings. Startup fails with a clear configuration
+error when a patient-view route has no `shap` output, no `patient_view`
+contract, or an empty/malformed introduction or result explanation.
+
+Patient guidance is optional and lives next to each entry in the route feature
+list. Each direction is independent and optional:
+
+```json
+{
+  "id": "bmi",
+  "label": "Body mass index",
+  "dtype": "numeric",
+  "patient_guidance": {
+    "negative_contribution": "Associated with a lower explained outcome.",
+    "positive_contribution": "Associated with a higher explained outcome."
+  }
+}
+```
+
+Discovery carries each feature's `patient_guidance` block. Missing, partial, or
+empty guidance does not fail startup and never hides the feature; the patient
+view still lists the feature label/value and omits its description element.
+The patient view finds the route's `shap` output by output type/id, derives
+direction only from the sign of `shap_value` (negative → strengths using
+`negative_contribution`; positive → action items using
+`positive_contribution`; zero excluded), and does not require a
+`risk_difference` output or classification block. The COMMUTE demo ships both
+views with both direction texts for all 14 patient-facing features.
+
 ### Provider API
 
 A provider is registered by id in code and builds a route from its config:

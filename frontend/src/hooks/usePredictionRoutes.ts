@@ -8,6 +8,7 @@ import {
   type PredictionRoute,
   type OutputBlock
 } from "../api";
+import { normalizeViews } from "../lib/routeView";
 import type { DiscoveryState, RouteEntries, RouteEntry } from "../types";
 
 /** Stable key for one patient's view of a route. */
@@ -53,6 +54,7 @@ function normalizeRoute(raw: unknown): PredictionRoute | null {
       typeof candidate.label === "string" && candidate.label.length > 0
         ? candidate.label
         : id,
+    views: normalizeViews(candidate.views),
     features: Array.isArray(candidate.features)
       ? (candidate.features as PredictionRoute["features"])
       : [],

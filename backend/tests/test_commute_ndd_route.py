@@ -329,6 +329,50 @@ def test_configuration_can_register_another_route_without_code_changes() -> None
     ]
 
 
+def test_commute_demo_ships_complete_patient_view_content() -> None:
+    features = load_route_feature_set(DEFAULT_FEATURE_SET)
+
+    assert len(features) == 14
+    for feature in features:
+        guidance = feature.patient_guidance
+        assert guidance is not None, feature.id
+        assert guidance.negative_contribution, feature.id
+        assert guidance.positive_contribution, feature.id
+        assert guidance.negative_contribution != guidance.positive_contribution
+        assert "associated with" in guidance.negative_contribution.lower()
+        assert "associated with" in guidance.positive_contribution.lower()
+
+
+def test_discovery_includes_commute_patient_view_content_and_guidance() -> None:
+    response = client.get("/api/prediction-routes")
+
+    assert response.status_code == 200, response.text
+    route = response.json()["routes"][0]
+    assert route["views"] == ["medical", "patient"]
+    assert route["patient_view"]["introduction"].strip()
+    assert route["patient_view"]["result_explanation"].strip()
+    assert "NDD risk difference" in route["patient_view"]["result_explanation"]
+
+    features = {feature["id"]: feature for feature in route["features"]}
+    assert set(features) == set(ROUTE_FEATURE_IDS)
+    for feature in features.values():
+        guidance = feature["patient_guidance"]
+        assert guidance["negative_contribution"].strip()
+        assert guidance["positive_contribution"].strip()
+
+
+def test_demo_default_profile_populates_both_strengths_and_action_items() -> None:
+    response = client.post(
+        f"/api/prediction-routes/{ROUTE_ID}/predict",
+        json={"features": _route_feature_defaults()},
+    )
+
+    assert response.status_code == 200, response.text
+    shap_entries = _outputs_by_id(response.json())["shap"]["value"]
+    assert any(entry["shap_value"] > 0 for entry in shap_entries)
+    assert any(entry["shap_value"] < 0 for entry in shap_entries)
+
+
 # ---------------------------------------------------------------------------
 # Discovery and HTTP envelopes
 # ---------------------------------------------------------------------------
