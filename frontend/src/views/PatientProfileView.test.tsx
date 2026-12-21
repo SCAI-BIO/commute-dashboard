@@ -97,6 +97,7 @@ describe("PatientProfileView", () => {
     expect(screen.getByLabelText("First name")).toHaveValue("Max");
     expect(screen.getByLabelText("Last name")).toHaveValue("Mustermann");
     expect(screen.getByLabelText("Date of birth")).toHaveValue("1985-12-10");
+    expect(screen.getByLabelText("COVID-19 history")).toHaveValue("yes");
     expect(screen.queryByLabelText("Diagnosis")).not.toBeInTheDocument();
 
     expect(await screen.findByLabelText(/PHQ-9/)).toBeInTheDocument();
@@ -166,6 +167,7 @@ describe("PatientProfileView", () => {
       first_name: "Max",
       last_name: "Mustermann",
       date_of_birth: "1985-12-10",
+      had_covid: true,
       clinical_features: { adherence: 75, dose: 100, group: 0, phq9: 20 }
     });
     expect(await screen.findByText("Patient saved.")).toBeInTheDocument();
@@ -187,6 +189,7 @@ describe("PatientProfileView", () => {
       first_name: "Max",
       last_name: "Mustermann",
       date_of_birth: "1985-12-10",
+      had_covid: true,
       clinical_features: { adherence: 75, dose: 100, group: 0 }
     });
   });

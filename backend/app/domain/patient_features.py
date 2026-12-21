@@ -333,10 +333,6 @@ def patient_feature_value(patient: Any, feature_id: str) -> Any:
     if feature.storage == "clinical_feature":
         return (clinical_data.clinical_features or {}).get(feature.id)
     if feature.storage == "demographic":
-        if feature.id == "date_of_birth":
-            return clinical_data.date_of_birth
-        if feature.id == "diagnosis":
-            return clinical_data.diagnosis
         return getattr(clinical_data, feature.id, None)
     if feature.storage == "derived":
         source_value = patient_feature_value(patient, feature.derived_from or "")

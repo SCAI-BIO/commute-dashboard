@@ -121,7 +121,7 @@ def _upsert_patient(
     first_name: str,
     last_name: str,
     date_of_birth: date,
-    diagnosis: str,
+    had_covid: bool,
     clinical_features: dict[str, Any],
     genetics: dict[str, Any],
 ) -> Patient:
@@ -134,7 +134,7 @@ def _upsert_patient(
             last_name=last_name,
             clinical_data=PatientClinicalData(
                 date_of_birth=date_of_birth,
-                diagnosis=diagnosis,
+                had_covid=had_covid,
                 clinical_features=clinical_features,
                 genetics=genetics,
             ),
@@ -197,7 +197,7 @@ def seed_demo_data() -> None:
             first_name="Max",
             last_name="Mustermann",
             date_of_birth=date(1980, 5, 15),
-            diagnosis="F33.1",
+            had_covid=True,
             clinical_features=clinical_defaults,
             genetics=_demo_genetics(DEMO_GENETICS),
         )
@@ -215,7 +215,7 @@ def seed_demo_data() -> None:
             first_name="Erika",
             last_name="Mustermann",
             date_of_birth=date(1972, 11, 3),
-            diagnosis="F33.2",
+            had_covid=False,
             clinical_features=validate_feature_values(
                 "clinical",
                 SECOND_DEMO_CLINICAL_FEATURES,

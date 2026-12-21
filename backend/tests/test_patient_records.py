@@ -37,7 +37,7 @@ def _patient_payload(sex_at_birth: int = 2) -> dict:
         "last_name": "Lovelace",
         "clinical_data": {
             "date_of_birth": "1985-12-10",
-            "diagnosis": "F33.1",
+            "had_covid": True,
             "clinical_features": {
                 "sex_at_birth": sex_at_birth,
                 "phq9": 18,
@@ -97,6 +97,7 @@ def test_patient_aggregate_crud_and_config_defaults(client: TestClient) -> None:
     created = _create_patient(client)
 
     assert created["clinician_id"] == "clinician"
+    assert created["clinical_data"]["had_covid"] is True
     assert created["clinical_data"]["clinical_features"]["sex_at_birth"] == 2
     assert created["clinical_data"]["genetics"] == {
         "available": True,
@@ -116,11 +117,12 @@ def test_patient_aggregate_crud_and_config_defaults(client: TestClient) -> None:
 
     update_response = client.patch(
         f"/api/patients/{created['id']}",
-        json={"last_name": "Byron"},
+        json={"last_name": "Byron", "had_covid": False},
         auth=_auth(),
     )
     assert update_response.status_code == 200
     assert update_response.json()["last_name"] == "Byron"
+    assert update_response.json()["clinical_data"]["had_covid"] is False
 
 
 def test_rejects_unknown_and_out_of_range_features(client: TestClient) -> None:
@@ -142,7 +144,7 @@ def test_clinical_data_is_immutable(client: TestClient) -> None:
 
     response = client.patch(
         f"/api/patients/{patient['id']}",
-        json={"clinical_data": {"diagnosis": "F33.2"}},
+        json={"clinical_data": {"had_covid": True}},
         auth=_auth(),
     )
 
@@ -156,6 +158,7 @@ def test_startup_seeds_max_mustermann_with_three_treatment_plans_once(client: Te
     assert patient_response.status_code == 200
     assert patient_response.json()["first_name"] == "Max"
     assert patient_response.json()["last_name"] == "Mustermann"
+    assert patient_response.json()["clinical_data"]["had_covid"] is True
     genetics = patient_response.json()["clinical_data"]["genetics"]
     assert genetics["available"] is True
     assert genetics["genes"]["CYP2C19"] == {"allele1": "*1", "allele2": "*2"}
@@ -176,6 +179,7 @@ def test_startup_seeds_second_demo_patient_with_distinct_genetics_and_plans(clie
     assert response.status_code == 200
     body = response.json()
     assert (body["first_name"], body["last_name"]) == ("Erika", "Mustermann")
+    assert body["clinical_data"]["had_covid"] is False
     genetics = body["clinical_data"]["genetics"]
     assert genetics["genes"]["CYP2C19"] == {"allele1": "*2", "allele2": "*2"}
     assert genetics["genes"]["CYP2D6"] == {"allele1": "*1", "allele2": "*4"}

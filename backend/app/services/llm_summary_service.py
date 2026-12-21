@@ -200,8 +200,10 @@ def _commute_influential_features(
         difference = float(entry.get("shap_difference", entry.get("shap_value", 0.0)))
         item = {
             "feature_id": feature_id,
-            "feature_label": getattr(feature, "label", feature_id),
-            "selected_value": (
+            "feature_label": entry.get("feature_label")
+            or getattr(feature, "label", feature_id),
+            "selected_value": entry.get("selected_value_label")
+            or (
                 format_commute_feature_value(feature, values.get(feature_id))
                 if feature is not None
                 else values.get(feature_id)
@@ -247,8 +249,10 @@ def build_commute_ndd_llm_prompt(
             "risk_with_covid minus risk_without_covid from the same fitted model"
         ),
         "counterfactual_definition": (
-            "The same profile with covid_infection_severity=0 and "
-            "months_since_covid=0."
+            "The same fitted model with a fixed modeled COVID-19 exposure "
+            "(covid_infection_severity=3, months_since_covid=12) compared with "
+            "the same profile with both exposure features set to 0. The "
+            "exposure is a demo assumption, not patient-reported severity."
         ),
         "risk_with_covid": round(float(risk_with_covid), 4),
         "risk_without_covid": round(float(risk_without_covid), 4),
@@ -261,8 +265,9 @@ def build_commute_ndd_llm_prompt(
         "rules": [
             "Use plain language and keep the explanation to 2-4 short sentences.",
             "Only mention features and values supplied in this payload.",
-            "Explain the counterfactual_contrast as the defined with-infection versus without-infection comparison; do not describe those features as independent clinical predictors.",
+            "Explain the counterfactual_contrast as the defined modeled with-exposure versus not-exposed comparison; do not describe those features as independent clinical predictors.",
             "Use features_raising_risk and features_lowering_risk only for clinical factors.",
+            "The COVID-19 exposure is a fixed modeling assumption for this demo, not patient-reported severity.",
             "State that this is a synthetic demonstration model, not a validated COMMUTE model.",
             "State that the risk difference is model-based, not a validated causal estimate.",
             "Do not mention treatment resistance, depression, antidepressants, or treatment plans.",

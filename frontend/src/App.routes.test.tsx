@@ -197,7 +197,7 @@ describe("App patient-centric routing", () => {
     fireEvent.change(screen.getByLabelText("First name"), { target: { value: "New" } });
     fireEvent.change(screen.getByLabelText("Last name"), { target: { value: "Patient" } });
     fireEvent.change(screen.getByLabelText("Date of birth"), { target: { value: "1980-01-02" } });
-    fireEvent.change(screen.getByLabelText("Diagnosis"), { target: { value: "F33.1" } });
+    fireEvent.change(screen.getByLabelText("COVID-19 history"), { target: { value: "yes" } });
     fireEvent.click(screen.getByRole("button", { name: "Create patient" }));
 
     await waitFor(() => expect(create).toHaveBeenCalledTimes(1));

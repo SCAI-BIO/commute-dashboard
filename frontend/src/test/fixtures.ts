@@ -166,7 +166,7 @@ export const commuteShapBlock: OutputBlock = {
   value: [
     {
       feature_id: "covid_infection_severity",
-      feature_label: "Reported COVID-19 infection severity",
+      feature_label: "Modeled COVID-19 exposure severity",
       is_counterfactual_contrast: true,
       shap_with_covid: 0.2,
       shap_difference: 0.18,
@@ -174,7 +174,7 @@ export const commuteShapBlock: OutputBlock = {
     },
     {
       feature_id: "months_since_covid",
-      feature_label: "Months since COVID-19",
+      feature_label: "Modeled months since COVID-19 exposure",
       is_counterfactual_contrast: true,
       shap_with_covid: 0.03,
       shap_difference: 0.04,
@@ -340,11 +340,10 @@ export const maxPatient: PatientRecord = {
   last_name: "Mustermann",
   clinical_data: {
     date_of_birth: "1985-12-10",
-    diagnosis: "F33.1 — Major depressive disorder, recurrent, moderate",
+    had_covid: true,
     clinical_features: {
       sex_at_birth: 1,
       phq9: 18,
-      months_since_covid: 12,
       bmi: 27.5
     },
     genetics: {},
@@ -362,6 +361,7 @@ export const erikaPatient: PatientRecord = {
   clinical_data: {
     ...maxPatient.clinical_data,
     date_of_birth: "1990-04-02",
+    had_covid: false,
     clinical_features: { sex_at_birth: 0, phq9: 9 }
   },
   updated_at: "2026-01-03T10:00:00Z"

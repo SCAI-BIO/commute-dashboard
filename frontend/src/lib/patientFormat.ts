@@ -37,15 +37,3 @@ export function formatTimestamp(timestamp: string): string {
 export function patientDisplayName(patient: PatientRecord): string {
   return `${patient.first_name} ${patient.last_name}`.trim();
 }
-
-/** "F33.1 — Major depressive disorder…" → code + optional description. */
-export function splitDiagnosis(diagnosis: string): {
-  code: string;
-  description: string | null;
-} {
-  const [code, ...rest] = diagnosis.split(" — ");
-  return {
-    code: code.trim(),
-    description: rest.length > 0 ? rest.join(" — ").trim() : null
-  };
-}

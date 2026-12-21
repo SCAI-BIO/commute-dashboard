@@ -164,7 +164,9 @@ export function PredictionRouteView({
               {anomaly ? "Anomaly detected" : "No anomaly"}
             </span>
           )}
-          <span>· {patient.clinical_data.diagnosis}</span>
+          <span>
+            · COVID-19 history: {patient.clinical_data.had_covid ? "Yes" : "No"}
+          </span>
         </div>
         {anomaly === true && (
           <p

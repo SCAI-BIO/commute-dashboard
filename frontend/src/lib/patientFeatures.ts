@@ -25,7 +25,7 @@ export type RouteInputsEntry = {
 };
 
 /** These live in patient columns, so the profile renders them separately. */
-const DEMOGRAPHIC_IDS = new Set(["date_of_birth", "diagnosis"]);
+const DEMOGRAPHIC_IDS = new Set(["date_of_birth"]);
 
 type FieldBucket = {
   canonicalId: string;

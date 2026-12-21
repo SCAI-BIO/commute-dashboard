@@ -47,11 +47,15 @@ def test_commute_ndd_prompt_is_grounded_and_forbids_clinical_claims() -> None:
     shap_entries = [
         {
             "feature_id": "covid_infection_severity",
+            "feature_label": "Modeled COVID-19 exposure severity",
+            "selected_value_label": "Severe / hospitalized (fixed demo assumption)",
             "shap_difference": 0.18,
             "is_counterfactual_contrast": True,
         },
         {
             "feature_id": "months_since_covid",
+            "feature_label": "Modeled months since COVID-19 exposure",
+            "selected_value_label": "12 months (fixed demo assumption)",
             "shap_difference": 0.04,
             "is_counterfactual_contrast": True,
         },
@@ -92,6 +96,17 @@ def test_commute_ndd_prompt_is_grounded_and_forbids_clinical_claims() -> None:
     assert {
         item["feature_id"] for item in payload["counterfactual_contrast"]
     } == {"covid_infection_severity", "months_since_covid"}
+    contrast_by_id = {
+        item["feature_id"]: item for item in payload["counterfactual_contrast"]
+    }
+    assert contrast_by_id["covid_infection_severity"]["feature_label"] == (
+        "Modeled COVID-19 exposure severity"
+    )
+    assert contrast_by_id["covid_infection_severity"]["selected_value"] == (
+        "Severe / hospitalized (fixed demo assumption)"
+    )
+    assert "fixed modeled COVID-19 exposure" in payload["counterfactual_definition"]
+    assert "not patient-reported severity" in payload["counterfactual_definition"]
     assert "PMID" not in json.dumps(payload["features_raising_risk"])
     rules = " ".join(payload["rules"]).lower()
     assert "not a validated commute model" in rules
@@ -100,11 +115,6 @@ def test_commute_ndd_prompt_is_grounded_and_forbids_clinical_claims() -> None:
     assert "do not mention treatment resistance" in rules
     assert "do not give medical advice" in rules
 
-    assert (
-        format_commute_feature_value(
-            features_by_id["covid_infection_severity"], 3
-        )
-        == "Severe / hospitalized"
-    )
+    assert "covid_infection_severity" not in features_by_id
     assert format_commute_feature_value(features_by_id["age"], 62) == "62 years"
     assert format_commute_feature_value(features_by_id["bmi"], 29.5) == "29.5 kg/m2"

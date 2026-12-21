@@ -4,7 +4,7 @@
     {
       "id": "commute-ndd-demo",
       "label": "NDD risk difference (demo)",
-      "description": "Synthetic in-process demonstration of an estimated NDD risk difference associated with a reported COVID-19 infection. Model-derived; not a validated COMMUTE model or a causal estimate.",
+      "description": "Synthetic in-process demonstration of an estimated NDD risk difference under a fixed, modeled COVID-19 exposure assumption. The exposure is not patient-reported severity. Model-derived; not a validated COMMUTE model or a causal estimate.",
       "enabled": true,
       "discoverable": true,
       "default": true,

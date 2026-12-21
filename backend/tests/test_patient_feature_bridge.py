@@ -79,15 +79,14 @@ ALIAS_SPECS = [
         ],
     },
     {
-        "id": "covid_severity",
-        "label": "COVID severity",
+        "id": "diet",
+        "label": "Diet quality",
         "dtype": "categorical",
-        "default": 0,
+        "default": 1,
         "options": [
-            {"label": "None", "value": 0},
-            {"label": "Mild", "value": 1},
-            {"label": "Moderate", "value": 2},
-            {"label": "Severe", "value": 3},
+            {"label": "Poor", "value": 0},
+            {"label": "Average", "value": 1},
+            {"label": "Good", "value": 2},
         ],
     },
     {
@@ -100,22 +99,22 @@ ALIAS_SPECS = [
         "step": 1,
     },
     {
-        "id": "months",
-        "label": "Months since COVID",
+        "id": "sleep",
+        "label": "Sleep duration",
         "dtype": "numeric",
-        "default": 0,
-        "min": 0,
-        "max": 36,
-        "step": 1,
+        "default": 7,
+        "min": 3,
+        "max": 12,
+        "step": 0.1,
         "required": False,
     },
 ]
 
 ALIAS_MAPPING = {
     "sex": {"kind": "patient_feature", "id": "sex_at_birth"},
-    "covid_severity": {"kind": "patient_feature", "id": "covid_infection_severity"},
+    "diet": {"kind": "patient_feature", "id": "diet_quality"},
     "age": {"kind": "derived", "from": "date_of_birth", "transform": "age"},
-    "months": {"kind": "patient_feature", "id": "months_since_covid"},
+    "sleep": {"kind": "patient_feature", "id": "sleep_hours"},
 }
 
 
@@ -245,7 +244,7 @@ def _patient_payload(*, sex_at_birth: int = 2, phq9: int = 18) -> dict[str, Any]
         "last_name": "Lovelace",
         "clinical_data": {
             "date_of_birth": "1985-12-10",
-            "diagnosis": "F33.1",
+            "had_covid": True,
             "clinical_features": {
                 "sex_at_birth": sex_at_birth,
                 "phq9": phq9,
@@ -288,8 +287,6 @@ def test_catalog_covers_legacy_patient_and_route_features_without_treatment_fiel
     commute_route_features = {
         "age",
         "sex_at_birth",
-        "covid_infection_severity",
-        "months_since_covid",
         "diabetes",
         "hypertension",
         "cardiovascular_disease",
@@ -305,6 +302,7 @@ def test_catalog_covers_legacy_patient_and_route_features_without_treatment_fiel
     }
     assert legacy_clinical <= ids
     assert commute_route_features <= ids
+    assert {"diagnosis", "covid_infection_severity", "months_since_covid"}.isdisjoint(ids)
     assert {"medications", "adherence", "sertraline_mg", "adherence_pct"}.isdisjoint(ids)
 
     age = catalog.get("age")
@@ -314,7 +312,6 @@ def test_catalog_covers_legacy_patient_and_route_features_without_treatment_fiel
         "age",
     )
     assert catalog.get("date_of_birth").storage == "demographic"
-    assert catalog.get("diagnosis").storage == "demographic"
 
 
 def test_create_keeps_legacy_clinical_defaults_and_does_not_store_derived_age() -> None:
@@ -353,16 +350,17 @@ def test_patient_feature_validation_rejects_unknown_derived_and_bad_values() -> 
 
 def test_create_patient_accepts_and_returns_new_canonical_features(client: TestClient) -> None:
     payload = _patient_payload()
-    payload["clinical_data"]["clinical_features"]["covid_infection_severity"] = 2
     payload["clinical_data"]["clinical_features"]["bmi"] = 24.5
 
     response = client.post("/api/patients", json=payload, auth=_auth())
 
     assert response.status_code == 201, response.text
-    features = response.json()["clinical_data"]["clinical_features"]
-    assert features["covid_infection_severity"] == 2
+    body = response.json()
+    assert body["clinical_data"]["had_covid"] is True
+    features = body["clinical_data"]["clinical_features"]
     assert features["bmi"] == 24.5
     assert features["phq9"] == 18
+    assert "covid_infection_severity" not in features
 
 
 def test_patch_patient_updates_names_demographics_and_merges_clinical_features(
@@ -375,12 +373,8 @@ def test_patch_patient_updates_names_demographics_and_merges_clinical_features(
         json={
             "last_name": "Byron",
             "date_of_birth": "2000-01-01",
-            "diagnosis": "F41.1",
-            "clinical_features": {
-                "covid_infection_severity": 3,
-                "months_since_covid": 12,
-                "bmi": 27.5,
-            },
+            "had_covid": False,
+            "clinical_features": {"bmi": 27.5},
         },
         auth=_auth(),
     )
@@ -389,9 +383,7 @@ def test_patch_patient_updates_names_demographics_and_merges_clinical_features(
     body = response.json()
     assert body["last_name"] == "Byron"
     assert body["clinical_data"]["date_of_birth"] == "2000-01-01"
-    assert body["clinical_data"]["diagnosis"] == "F41.1"
-    assert body["clinical_data"]["clinical_features"]["covid_infection_severity"] == 3
-    assert body["clinical_data"]["clinical_features"]["months_since_covid"] == 12
+    assert body["clinical_data"]["had_covid"] is False
     assert body["clinical_data"]["clinical_features"]["bmi"] == 27.5
     # Existing values are preserved by the partial merge.
     assert body["clinical_data"]["clinical_features"]["phq9"] == 18
@@ -507,7 +499,7 @@ def _breakdown_registry(
             {"phq9": {"kind": "patient_feature", "id": "does_not_exist"}},
             "unknown canonical patient feature",
         ),
-        ({"phq9": {"kind": "derived", "from": "diagnosis", "transform": "age"}}, "non-date"),
+        ({"phq9": {"kind": "derived", "from": "phq9", "transform": "age"}}, "non-date"),
         ({"phq9": {"kind": "default", "value": 99}}, "invalid default source value"),
     ],
 )
@@ -643,7 +635,7 @@ def test_explicit_default_source_counts_as_a_source() -> None:
             {
                 "id": "patient-1",
                 "clinical_data": type(
-                    "ClinicalData", (), {"clinical_features": {}, "date_of_birth": None, "diagnosis": None}
+                    "ClinicalData", (), {"clinical_features": {}, "date_of_birth": None}
                 )(),
             },
         )(),
@@ -668,7 +660,7 @@ def test_route_feature_defaults_can_fill_missing_patient_values_without_persisti
             {
                 "id": "patient-1",
                 "clinical_data": type(
-                    "ClinicalData", (), {"clinical_features": {}, "date_of_birth": None, "diagnosis": None}
+                    "ClinicalData", (), {"clinical_features": {}, "date_of_birth": None}
                 )(),
             },
         )(),
@@ -724,14 +716,14 @@ def test_resolver_resolves_aliases_derived_age_and_missing_inputs(client: TestCl
         "age": age_on_date(date(1985, 12, 10)),
     }
     missing = {entry["feature_id"]: entry for entry in body["missing"]}
-    assert missing["covid_severity"] == {
-        "feature_id": "covid_severity",
-        "label": "COVID severity",
+    assert missing["diet"] == {
+        "feature_id": "diet",
+        "label": "Diet quality",
         "required": True,
     }
-    assert missing["months"] == {
-        "feature_id": "months",
-        "label": "Months since COVID",
+    assert missing["sleep"] == {
+        "feature_id": "sleep",
+        "label": "Sleep duration",
         "required": False,
     }
     assert body["sources"]["sex"] == {"kind": "patient_feature", "id": "sex_at_birth"}
@@ -790,7 +782,7 @@ def test_builtin_demo_route_resolves_patient_inputs_with_explicit_demo_defaults(
         id="demo-patient",
         clinical_data=SimpleNamespace(
             date_of_birth=date_of_birth,
-            diagnosis="F33.1",
+            had_covid=True,
             clinical_features={
                 "sex_at_birth": 1,
                 "phq9": 18,
@@ -829,7 +821,7 @@ def test_resolver_requires_auth_and_patient_scoping(client: TestClient) -> None:
             patient_values={"first_name": "Other", "last_name": "Clinician"},
             clinical_values={
                 "date_of_birth": date(1980, 1, 1),
-                "diagnosis": "F33.1",
+                "had_covid": False,
                 "clinical_features": {"phq9": 10, "sex_at_birth": 0},
                 "genetics": {},
                 "proteomics": {},

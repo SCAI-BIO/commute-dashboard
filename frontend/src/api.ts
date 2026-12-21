@@ -37,7 +37,7 @@ export type FeatureSchema = {
 /** A patient record from `GET /api/patients`. */
 export type PatientClinicalData = {
   date_of_birth: string; // "YYYY-MM-DD"
-  diagnosis: string;
+  had_covid: boolean;
   clinical_features: Record<string, unknown>;
   genetics: Record<string, unknown>;
   proteomics: Record<string, unknown>;
@@ -58,7 +58,7 @@ export type PatientCreatePayload = {
   last_name: string;
   clinical_data: {
     date_of_birth: string;
-    diagnosis: string;
+    had_covid: boolean;
     clinical_features?: Record<string, unknown>;
     genetics?: Record<string, unknown>;
     proteomics?: Record<string, unknown>;
@@ -70,7 +70,7 @@ export type PatientUpdatePayload = {
   first_name?: string;
   last_name?: string;
   date_of_birth?: string;
-  diagnosis?: string;
+  had_covid?: boolean;
   clinical_features?: Record<string, unknown>;
 };
 

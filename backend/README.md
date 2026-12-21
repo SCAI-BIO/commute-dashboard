@@ -134,13 +134,16 @@ Plain SQLAlchemy 2.0 maps three entities:
 - `Patient` and its one-to-one `PatientClinicalData`
 - `TreatmentPlan`, including medication and adherence values
 
-Configured clinical, medication, and adherence values are stored as JSON objects and validated against the feature configuration. Clinical data other than genetics is fixed when the patient is created; patient updates only change the patient's name, while `PATCH /api/patients/{id}/genetics` updates the genetics object. Age is derived from date of birth when a persisted treatment plan is submitted for prediction. The current version stores only the latest assessment and treatment-plan state.
+Configured clinical, medication, and adherence values are stored as JSON objects and validated against the feature configuration. Patient updates can change the patient's name, date of birth, had_covid flag, and canonical clinical features; `PATCH /api/patients/{id}/genetics` updates the genetics object. Age is derived from date of birth when a persisted treatment plan is submitted for prediction. The current version stores only the latest assessment and treatment-plan state.
 
 The current version supports one clinician. When Basic Auth is enabled, the configured username is stored as `clinician_id`; when auth is disabled for local development, records use `default-clinician`. Patient deletion cascades through clinical data and treatment plans.
 
 At startup, the backend idempotently creates two demo patients for the configured clinician, each with three treatment plans: `Max Mustermann` (CYP2C19 `*1/*2`, CYP2D6 `*1/*1`) and `Erika Mustermann` (CYP2C19 `*2/*2`, a poor metabolizer that yields a reduced-dose sertraline recommendation; CYP2D6 `*1/*4`). Demo genetics are derived from the active genetics configuration, and existing valid demo genetics are preserved across restarts. Stable IDs prevent duplicate demo records.
 
-This development-stage schema does not include migrations. If a local `db.sqlite3` was created by the previous SQLModel implementation, recreate that database before starting this version.
+This development-stage schema does not include migrations. `create_all` does not
+alter existing tables, so recreate a local or named-volume `db.sqlite3` if it was
+created before a patient-schema change (for example the migration from
+`diagnosis` to the `had_covid` boolean).
 
 ## Model Configuration
 
@@ -577,33 +580,34 @@ optional `widget`/`unit`/`help` presentation hints.
 `storage` is one of:
 
 - `clinical_feature` - stored in `clinical_data.clinical_features` (for example
-  `phq9`, `covid_infection_severity`, `bmi`).
-- `demographic` - stored in its own patient column (`date_of_birth`,
-  `diagnosis`).
+  `phq9`, `bmi`).
+- `demographic` - stored in its own patient column (`date_of_birth`). The patient
+  record also has a `had_covid` boolean for COVID-19 history; it is a
+  patient-record attribute and is not a route input, so it is not part of the
+  route-input feature catalog.
 - `derived` - computed on demand and never stored (`age` from `date_of_birth`).
   Sending `age` in a patient update is rejected; it is not duplicated as a
   stored feature.
 
 The catalog covers the legacy clinical patient features and the canonical
-features used by patient-centric COMMUTE routes, including demographics, COVID
-history, comorbidities, and lifestyle. It deliberately excludes treatment-plan
-fields. Treatment plans are legacy-only and are **not** a patient input source
-for new routes; this issue does not change treatment-plan endpoints or
-persistence.
+features used by patient-centric COMMUTE routes, including demographics,
+comorbidities, and lifestyle. It deliberately excludes treatment-plan fields.
+The COMMUTE route's two COVID-19 exposure columns are internal synthetic-model
+assumptions and are not patient-facing inputs. Treatment plans are legacy-only
+and are **not** a patient input source for new routes; this issue does not change
+treatment-plan endpoints or persistence.
 
 ### Patient updates
 
-`PATCH /api/patients/{patient_id}` updates names, the required demographics, and
-canonical clinical features:
+`PATCH /api/patients/{patient_id}` updates names, the required demographics, the
+patient-level COVID-19 history flag, and canonical clinical features:
 
 ```json
 {
   "last_name": "Byron",
   "date_of_birth": "1985-12-10",
-  "diagnosis": "F33.1",
+  "had_covid": true,
   "clinical_features": {
-    "covid_infection_severity": 3,
-    "months_since_covid": 12,
     "bmi": 27.5
   }
 }
@@ -677,26 +681,26 @@ scoping and is read-only: it never updates the patient. Response shape:
   "patient_id": "f7c1...",
   "values": {
     "sex_at_birth": 1,
-    "covid_infection_severity": 3,
-    "months_since_covid": 12,
+    "bmi": 27.5,
     "age": 41
   },
   "missing": [
-    {"feature_id": "bmi", "label": "Body mass index", "required": true}
+    {"feature_id": "sleep_hours", "label": "Sleep duration", "required": true}
   ],
   "sources": {
     "sex_at_birth": {"kind": "patient_feature", "id": "sex_at_birth"},
-    "covid_infection_severity": {"kind": "patient_feature", "id": "covid_infection_severity"},
-    "months_since_covid": {"kind": "patient_feature", "id": "months_since_covid"},
+    "bmi": {"kind": "patient_feature", "id": "bmi"},
     "age": {"kind": "derived", "from": "date_of_birth", "transform": "age"}
   }
 }
 ```
 
 `values` contains only the route's own feature ids, so a route that uses a
-subset resolves only that subset. `missing` lists every unresolved feature with
-its label and required flag. Required missing inputs are reported, never
-silently defaulted from the route schema; only an explicit `default` source is
+subset resolves only that subset. The COMMUTE route's two COVID-19 exposure
+columns are not route features and therefore never appear here. `missing` lists
+every unresolved feature with its label and required flag. Required missing
+inputs are reported unless the route opts into route-level
+`patient_input_defaults`; only an explicit `default` source or that opt-in is
 used.
 
 ### Discovery contract
@@ -762,31 +766,39 @@ instead of it through the same configuration mechanism.
 - An `IsolationForest` with a documented `contamination` is fitted on the
   held-out synthetic test split. `is_anomaly(profile)` returns `True` when the
   detector predicts `-1` (yes) and `False` otherwise (no).
-- SHAP uses one explainer/background for both the reported and counterfactual
-  rows, so the per-feature SHAP difference sums to the risk difference within
-  the documented tolerance (`1e-4`).
+- SHAP uses one explainer/background for both the modeled-exposure and
+  not-exposed rows, so the per-feature SHAP difference sums to the risk
+  difference within the documented tolerance (`1e-4`).
 - The route config accepts `feature_set` (`commute_ndd`), `n_samples`,
   `n_estimators`, `random_state`, and `contamination`. Tests and deployments can
   inject smaller sizes without code changes.
 - The route-scoped catalog lives in
-  `app/defaults/commute_feature_definitions.json`. It does not modify the legacy
-  `feature_definitions.json`, the global `model_feature_order`, patient
-  persistence, or legacy feature loaders. The category type now also accepts
-  `demographics`, `covid`, `comorbidities`, and `lifestyle`.
+  `app/defaults/commute_feature_definitions.json`. It lists only patient-facing
+  route inputs; the two COVID-19 exposure columns remain internal model
+  assumptions. It does not modify the legacy `feature_definitions.json`, the
+  global `model_feature_order`, patient persistence, or legacy feature loaders.
+  The category type now also accepts `demographics`, `covid`, `comorbidities`,
+  and `lifestyle`.
 
 ### Risk-difference semantics
 
-For the submitted profile:
+The route does not accept patient-reported COVID-19 severity or months since
+infection. For every patient it evaluates a documented fixed modeled exposure
+(severity `3 = Severe/hospitalized`, 12 months ago) against the not-exposed
+baseline:
 
 ```text
-risk_with_covid    = model.predict_proba(profile)
+risk_with_covid    = model.predict_proba(profile with
+                      covid_infection_severity = 3 and months_since_covid = 12)
 risk_without_covid = model.predict_proba(profile with
                       covid_infection_severity = 0 and months_since_covid = 0)
 risk_difference    = risk_with_covid - risk_without_covid
 ```
 
-Both risks come from the **same** fitted model; only the two COVID-19 features
-change. The classification label thresholds are:
+Both risks come from the **same** fitted model; only the two internal COVID-19
+features change. The fixed exposure is a demo assumption, not patient-reported
+severity, and the counterfactual is computed even when the patient's
+`had_covid` flag is false. The classification label thresholds are:
 
 - `risk_difference > 0.005` → `Increased risk`
 - `risk_difference < -0.005` → `Decreased risk`
@@ -798,14 +810,14 @@ neurodegenerative disease.
 
 ### Inputs
 
-The route declares these 16 features, validated against the route-scoped
-catalog and the route feature list. Unknown or missing values return HTTP 400
-naming them.
+The route declares these 14 patient-facing features, validated against the
+route-scoped catalog and the route feature list. Unknown or missing values
+return HTTP 400 naming them. The two COVID-19 exposure columns are deliberately
+not accepted: sending either returns HTTP 400 as an unknown feature.
 
 | Category | Features |
 | --- | --- |
 | demographics | `age` (18-100), `sex_at_birth` (0 Male, 1 Female, 2 Other) |
-| covid | `covid_infection_severity` (0 None, 1 Mild, 2 Moderate, 3 Severe/hospitalized), `months_since_covid` (0-36) |
 | comorbidities | `diabetes`, `hypertension`, `cardiovascular_disease`, `chronic_kidney_disease`, `immunosuppression` (0/1) |
 | lifestyle | `bmi` (15-50), `physical_activity_minutes_per_week` (0-600), `smoking_status` (0 Never, 1 Former, 2 Current), `alcohol_units_per_week` (0-40), `diet_quality` (0 Poor, 1 Average, 2 Good), `cognitive_activity` (0 Low, 1 Moderate, 2 High), `sleep_hours` (3-12) |
 
@@ -814,22 +826,24 @@ naming them.
 catalog through the patient-input bridge (identity matching, with `age` derived
 from `date_of_birth`). `patient_input_defaults: true` fills any unrecorded
 feature from this route catalog's default, so the profile defaults produce a
-valid prediction without editing every field. It never reads a treatment plan.
+valid prediction without editing every field. The patient-level `had_covid`
+field is shown in the profile and list but is not a route input and does not
+gate the counterfactual. It never reads a treatment plan.
 
 ### Outputs
 
 - `classification` (`id: risk_difference`) contains at least `score`, `label`,
   `risk_with_covid`, `risk_without_covid`, `risk_difference`, and `direction`.
   Its metadata and value also describe the counterfactual and thresholds.
-- `shap` (`id: shap`) contains one entry per feature with the reported and
-  counterfactual values, `shap_with_covid`, `shap_without_covid`,
-  `shap_difference`, `abs_shap_value`, and `direction`, sorted by absolute
-  difference. The sum of `shap_difference` approximates the risk difference
-  within the documented tolerance. Entries changed by the counterfactual carry
-  `is_counterfactual_contrast: true`; the frontend shows those as the defined
-  infection contrast and uses `shap_with_covid` to rank the remaining clinical
-  factors, so the two exposure features are not presented as independent
-  predictors.
+- `shap` (`id: shap`) contains one entry per model feature with the
+  modeled-exposure and counterfactual values, `shap_with_covid`,
+  `shap_without_covid`, `shap_difference`, `abs_shap_value`, and `direction`,
+  sorted by absolute difference. The sum of `shap_difference` approximates the
+  risk difference within the documented tolerance. The two internal exposure
+  entries carry `is_counterfactual_contrast: true`, the fixed-assumption labels,
+  and are shown separately from the factual clinical factors. The frontend uses
+  `shap_with_covid` to rank clinical factors, so the exposure features are not
+  presented as independent predictors.
 - `anomaly` (`id: anomaly`) is a boolean yes/no value with metadata naming the
   detector, contamination, and the explicit yes/no answer.
 - `text_explanation` (`id: explanation`) is returned only by `/explain`. The
@@ -844,10 +858,9 @@ Example request:
 ```bash
 curl -X POST http://localhost:8000/api/prediction-routes/commute-ndd-demo/predict \
   -H 'Content-Type: application/json' \
-  -d '{"features": {"age": 62, "sex_at_birth": 1, "covid_infection_severity": 3,
-       "months_since_covid": 12, "diabetes": 1, "hypertension": 1,
-       "cardiovascular_disease": 0, "chronic_kidney_disease": 0,
-       "immunosuppression": 0, "bmi": 29.5,
+  -d '{"features": {"age": 62, "sex_at_birth": 1, "diabetes": 1,
+       "hypertension": 1, "cardiovascular_disease": 0,
+       "chronic_kidney_disease": 0, "immunosuppression": 0, "bmi": 29.5,
        "physical_activity_minutes_per_week": 60, "smoking_status": 1,
        "alcohol_units_per_week": 4, "diet_quality": 1,
        "cognitive_activity": 1, "sleep_hours": 6.5}}'

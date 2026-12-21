@@ -10,14 +10,6 @@
       "help": "Used to derive age; age is never stored separately."
     },
     {
-      "id": "diagnosis",
-      "label": "Diagnosis",
-      "dtype": "string",
-      "storage": "demographic",
-      "category": "demographics",
-      "widget": "text"
-    },
-    {
       "id": "age",
       "label": "Age (years)",
       "dtype": "numeric",
@@ -131,34 +123,6 @@
         { "label": "No", "value": 0 },
         { "label": "Yes", "value": 1 }
       ]
-    },
-    {
-      "id": "covid_infection_severity",
-      "label": "Reported COVID-19 infection severity",
-      "dtype": "categorical",
-      "storage": "clinical_feature",
-      "category": "covid",
-      "default": 0,
-      "widget": "select",
-      "options": [
-        { "label": "None", "value": 0 },
-        { "label": "Mild", "value": 1 },
-        { "label": "Moderate", "value": 2 },
-        { "label": "Severe / hospitalized", "value": 3 }
-      ]
-    },
-    {
-      "id": "months_since_covid",
-      "label": "Months since COVID-19 infection",
-      "dtype": "numeric",
-      "storage": "clinical_feature",
-      "category": "covid",
-      "default": 0,
-      "min": 0,
-      "max": 36,
-      "step": 1,
-      "widget": "number",
-      "unit": "months"
     },
     {
       "id": "diabetes",

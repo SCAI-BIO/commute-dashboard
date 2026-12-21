@@ -11,6 +11,8 @@ Demo covariates and their documented ranges:
 - ``age``: 18-100 years.
 - ``sex_at_birth``: 0 Male, 1 Female, 2 Other.
 - ``covid_infection_severity``: 0 None, 1 Mild, 2 Moderate, 3 Severe/hospitalized.
+  This and ``months_since_covid`` are internal synthetic-model columns, not
+  patient-facing route inputs.
 - ``months_since_covid``: 0-36 months; forced to 0 when severity is 0.
 - ``diabetes``, ``hypertension``, ``cardiovascular_disease``,
   ``chronic_kidney_disease``, ``immunosuppression``: 0/1 flags.
@@ -30,6 +32,10 @@ comorbidities, BMI, smoking, and alcohol raise the synthetic risk; physical
 activity, diet quality, and cognitive activity lower it. Sleep enters as a
 deviation from seven hours, so both short and long sleep raise it. The
 coefficients are demonstration placeholders and carry no clinical meaning.
+
+The route never asks for the two exposure columns. Its counterfactual always
+compares the fixed modeled exposure (severity 3, 12 months) with the zero/zero
+not-exposed baseline, regardless of the patient's ``had_covid`` record flag.
 """
 
 from __future__ import annotations

@@ -87,8 +87,8 @@ class PatientService:
             except InvalidPatientDataError as exc:
                 raise InvalidPatientFeatureUpdateError(str(exc)) from exc
             clinical_updates["date_of_birth"] = payload.date_of_birth
-        if payload.diagnosis is not None:
-            clinical_updates["diagnosis"] = payload.diagnosis
+        if payload.had_covid is not None:
+            clinical_updates["had_covid"] = payload.had_covid
         if payload.clinical_features is not None:
             try:
                 validated = validate_patient_feature_values(payload.clinical_features)

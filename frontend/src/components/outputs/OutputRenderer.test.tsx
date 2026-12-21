@@ -41,7 +41,7 @@ describe("output renderers", () => {
     expect(screen.getByText("+12.0 pp")).toBeInTheDocument();
     expect(screen.getByText("Not exposed (baseline)")).toBeInTheDocument();
     expect(screen.getByText("20.0%")).toBeInTheDocument();
-    expect(screen.getByText("With reported COVID-19")).toBeInTheDocument();
+    expect(screen.getByText("With modeled COVID-19 exposure")).toBeInTheDocument();
     expect(screen.getByText("32.0%")).toBeInTheDocument();
     expect(screen.getByText("Increased risk")).toBeInTheDocument();
   });
@@ -72,8 +72,8 @@ describe("output renderers", () => {
     expect(screen.getByText("Clinical factors (factual risk)")).toBeInTheDocument();
     expect(screen.getByText("Body mass index")).toBeInTheDocument();
     expect(screen.getByText("Counterfactual contrast")).toBeInTheDocument();
-    expect(screen.getByText("Reported COVID-19 infection severity")).toBeInTheDocument();
-    expect(screen.getByText("Months since COVID-19")).toBeInTheDocument();
+    expect(screen.getByText("Modeled COVID-19 exposure severity")).toBeInTheDocument();
+    expect(screen.getByText("Modeled months since COVID-19 exposure")).toBeInTheDocument();
     expect(
       screen.getByText(/not treated as an independent predictor/i)
     ).toBeInTheDocument();

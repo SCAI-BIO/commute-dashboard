@@ -16,6 +16,7 @@ from app.defaults.commute_ndd_data import (
     synthetic_logit,
 )
 from app.defaults.commute_ndd_model import (
+    MODELED_COVID_EXPOSURE,
     get_commute_ndd_model,
 )
 from app.main import app
@@ -43,8 +44,6 @@ LEGACY_ROUTE_ID = "treatment-resistance-demo"
 TYPICAL_PROFILE: dict[str, Any] = {
     "age": 50,
     "sex_at_birth": 0,
-    "covid_infection_severity": 3,
-    "months_since_covid": 12,
     "diabetes": 0,
     "hypertension": 0,
     "cardiovascular_disease": 0,
@@ -58,12 +57,11 @@ TYPICAL_PROFILE: dict[str, Any] = {
     "cognitive_activity": 1,
     "sleep_hours": 7.0,
 }
+TYPICAL_MODEL_PROFILE = {**TYPICAL_PROFILE, **MODELED_COVID_EXPOSURE}
 
 EXTREME_PROFILE: dict[str, Any] = {
     "age": 100,
     "sex_at_birth": 2,
-    "covid_infection_severity": 3,
-    "months_since_covid": 36,
     "diabetes": 1,
     "hypertension": 1,
     "cardiovascular_disease": 1,
@@ -77,6 +75,12 @@ EXTREME_PROFILE: dict[str, Any] = {
     "cognitive_activity": 0,
     "sleep_hours": 3.0,
 }
+EXTREME_MODEL_PROFILE = {**EXTREME_PROFILE, **MODELED_COVID_EXPOSURE}
+ROUTE_FEATURE_IDS = tuple(
+    feature_id
+    for feature_id in COMMUTE_FEATURE_COLUMNS
+    if feature_id not in MODELED_COVID_EXPOSURE
+)
 
 
 client = TestClient(app)
@@ -168,13 +172,17 @@ def test_generator_values_stay_inside_the_documented_ranges() -> None:
 
 
 def test_documented_logit_effects_have_plausible_directions() -> None:
-    baseline = pd.DataFrame([TYPICAL_PROFILE], columns=list(COMMUTE_FEATURE_COLUMNS))
+    baseline = pd.DataFrame([TYPICAL_MODEL_PROFILE], columns=list(COMMUTE_FEATURE_COLUMNS))
     baseline_logit = float(synthetic_logit(baseline)[0])
 
-    higher_covid = {**TYPICAL_PROFILE, "covid_infection_severity": 3, "months_since_covid": 24}
-    higher_activity = {**TYPICAL_PROFILE, "physical_activity_minutes_per_week": 600}
-    better_diet = {**TYPICAL_PROFILE, "diet_quality": 2}
-    poorer_sleep = {**TYPICAL_PROFILE, "sleep_hours": 3.0}
+    higher_covid = {
+        **TYPICAL_MODEL_PROFILE,
+        "covid_infection_severity": 3,
+        "months_since_covid": 24,
+    }
+    higher_activity = {**TYPICAL_MODEL_PROFILE, "physical_activity_minutes_per_week": 600}
+    better_diet = {**TYPICAL_MODEL_PROFILE, "diet_quality": 2}
+    poorer_sleep = {**TYPICAL_MODEL_PROFILE, "sleep_hours": 3.0}
 
     def logit(profile: dict[str, Any]) -> float:
         frame = pd.DataFrame([profile], columns=list(COMMUTE_FEATURE_COLUMNS))
@@ -192,7 +200,7 @@ def test_documented_logit_effects_have_plausible_directions() -> None:
 
 
 def test_model_probabilities_are_bounded_and_risk_difference_is_consistent(model) -> None:
-    risk = model.risk_difference(TYPICAL_PROFILE)
+    risk = model.risk_difference(TYPICAL_MODEL_PROFILE)
 
     assert 0.0 <= risk["risk_with_covid"] <= 1.0
     assert 0.0 <= risk["risk_without_covid"] <= 1.0
@@ -206,27 +214,32 @@ def test_model_probabilities_are_bounded_and_risk_difference_is_consistent(model
 def test_counterfactual_prediction_zeroes_only_the_covid_features(model) -> None:
     expected = model.predict_proba(
         {
-            **TYPICAL_PROFILE,
+            **TYPICAL_MODEL_PROFILE,
             "covid_infection_severity": 0,
             "months_since_covid": 0,
         }
     )
 
-    assert model.predict_counterfactual(TYPICAL_PROFILE) == pytest.approx(expected)
-    counterfactual = model.counterfactual_features(TYPICAL_PROFILE)
+    assert model.predict_counterfactual(TYPICAL_MODEL_PROFILE) == pytest.approx(expected)
+    counterfactual = model.counterfactual_features(TYPICAL_MODEL_PROFILE)
     assert counterfactual["covid_infection_severity"] == 0
     assert counterfactual["months_since_covid"] == 0
-    assert counterfactual["age"] == TYPICAL_PROFILE["age"]
+    assert counterfactual["age"] == TYPICAL_MODEL_PROFILE["age"]
+    modeled = model.modeled_covid_profile(TYPICAL_PROFILE)
+    assert modeled["covid_infection_severity"] == MODELED_COVID_EXPOSURE[
+        "covid_infection_severity"
+    ]
+    assert modeled["months_since_covid"] == MODELED_COVID_EXPOSURE["months_since_covid"]
 
 
 def test_shap_difference_matches_the_risk_difference_and_is_additive(model) -> None:
-    shap_with_covid = model.get_shap_values(TYPICAL_PROFILE)
-    counterfactual = model.counterfactual_features(TYPICAL_PROFILE)
+    shap_with_covid = model.get_shap_values(TYPICAL_MODEL_PROFILE)
+    counterfactual = model.counterfactual_features(TYPICAL_MODEL_PROFILE)
     shap_without_covid = model.get_shap_values(counterfactual)
     difference = shap_with_covid - shap_without_covid
 
     assert difference.shape == (len(COMMUTE_FEATURE_COLUMNS),)
-    risk_difference = model.risk_difference(TYPICAL_PROFILE)["risk_difference"]
+    risk_difference = model.risk_difference(TYPICAL_MODEL_PROFILE)["risk_difference"]
     assert float(difference.sum()) == pytest.approx(
         risk_difference,
         abs=model.shap_sum_tolerance,
@@ -234,8 +247,8 @@ def test_shap_difference_matches_the_risk_difference_and_is_additive(model) -> N
 
 
 def test_anomaly_detector_flags_the_extreme_profile_only(model) -> None:
-    assert model.is_anomaly(TYPICAL_PROFILE) is False
-    assert model.is_anomaly(EXTREME_PROFILE) is True
+    assert model.is_anomaly(TYPICAL_MODEL_PROFILE) is False
+    assert model.is_anomaly(EXTREME_MODEL_PROFILE) is True
 
 
 def test_model_metadata_marks_the_demo_as_unvalidated(model) -> None:
@@ -250,6 +263,8 @@ def test_model_metadata_marks_the_demo_as_unvalidated(model) -> None:
         "covid_infection_severity": 0,
         "months_since_covid": 0,
     }
+    assert metadata["modeled_covid_exposure"]["values"] == MODELED_COVID_EXPOSURE
+    assert "patient-reported severity" in metadata["modeled_covid_exposure"]["description"]
 
 
 # ---------------------------------------------------------------------------
@@ -260,14 +275,17 @@ def test_model_metadata_marks_the_demo_as_unvalidated(model) -> None:
 def test_route_scoped_feature_set_uses_commute_categories() -> None:
     features = load_route_feature_set(DEFAULT_FEATURE_SET)
 
-    assert [feature.id for feature in features] == list(COMMUTE_FEATURE_COLUMNS)
+    assert [feature.id for feature in features] == list(ROUTE_FEATURE_IDS)
     assert {feature.category for feature in features} == {
         "demographics",
-        "covid",
         "comorbidities",
         "lifestyle",
     }
     assert all(feature.required for feature in features)
+    assert {
+        "covid_infection_severity",
+        "months_since_covid",
+    }.isdisjoint(feature.id for feature in features)
 
 
 def test_builtin_configuration_selects_the_commute_demo_as_default_first_route() -> None:
@@ -335,7 +353,7 @@ def test_discovery_lists_the_commute_route_with_features_outputs_and_endpoints()
     assert route["supports_explain"] is True
     assert route["endpoints"]["predict"] == f"/api/prediction-routes/{ROUTE_ID}/predict"
     assert route["endpoints"]["explain"] == f"/api/prediction-routes/{ROUTE_ID}/explain"
-    assert [feature["id"] for feature in route["features"]] == list(COMMUTE_FEATURE_COLUMNS)
+    assert [feature["id"] for feature in route["features"]] == list(ROUTE_FEATURE_IDS)
     assert {output["type"] for output in route["outputs"]} == {
         "classification",
         "shap",
@@ -493,7 +511,7 @@ def test_predict_rejects_invalid_feature_values(
 
 def test_predict_rejects_missing_features_naming_them() -> None:
     payload = _route_feature_defaults()
-    payload.pop("covid_infection_severity")
+    payload.pop("bmi")
 
     response = client.post(
         f"/api/prediction-routes/{ROUTE_ID}/predict",
@@ -502,7 +520,26 @@ def test_predict_rejects_missing_features_naming_them() -> None:
 
     assert response.status_code == 400
     assert "Missing required features" in response.json()["detail"]
-    assert "covid_infection_severity" in response.json()["detail"]
+    assert "bmi" in response.json()["detail"]
+
+
+def test_predict_rejects_patient_facing_covid_exposure_inputs() -> None:
+    payload = {
+        **_route_feature_defaults(),
+        "covid_infection_severity": None,
+        "months_since_covid": None,
+    }
+
+    response = client.post(
+        f"/api/prediction-routes/{ROUTE_ID}/predict",
+        json={"features": payload},
+    )
+
+    assert response.status_code == 400
+    detail = response.json()["detail"]
+    assert "Unknown features provided" in detail
+    assert "covid_infection_severity" in detail
+    assert "months_since_covid" in detail
 
 
 # ---------------------------------------------------------------------------
@@ -517,11 +554,9 @@ def test_commute_route_resolves_patient_inputs_from_the_canonical_catalog() -> N
         id="commute-patient",
         clinical_data=SimpleNamespace(
             date_of_birth=date_of_birth,
-            diagnosis="F33.1",
+            had_covid=True,
             clinical_features={
                 "sex_at_birth": 1,
-                "covid_infection_severity": 3,
-                "months_since_covid": 12,
                 "diabetes": 1,
                 "hypertension": 0,
                 "cardiovascular_disease": 0,
@@ -541,10 +576,11 @@ def test_commute_route_resolves_patient_inputs_from_the_canonical_catalog() -> N
     resolution = registry.resolve_patient_inputs(ROUTE_ID, patient)
 
     assert resolution.missing == []
-    assert set(resolution.values) == set(COMMUTE_FEATURE_COLUMNS)
+    assert set(resolution.values) == set(ROUTE_FEATURE_IDS)
     assert resolution.values["age"] == age_on_date(date_of_birth)
     assert resolution.values["sex_at_birth"] == 1
-    assert resolution.values["covid_infection_severity"] == 3
+    assert "covid_infection_severity" not in resolution.values
+    assert "months_since_covid" not in resolution.values
     assert resolution.sources["age"] == {
         "kind": "derived",
         "from": "date_of_birth",
@@ -565,25 +601,19 @@ def test_commute_route_uses_route_defaults_for_unrecorded_patient_values() -> No
         id="commute-defaults-patient",
         clinical_data=SimpleNamespace(
             date_of_birth=date_of_birth,
-            diagnosis="F33.1",
-            clinical_features={"sex_at_birth": 1, "covid_infection_severity": 3},
+            had_covid=False,
+            clinical_features={"sex_at_birth": 1},
         ),
     )
 
     resolution = registry.resolve_patient_inputs(ROUTE_ID, patient)
 
     assert resolution.missing == []
-    assert set(resolution.values) == set(COMMUTE_FEATURE_COLUMNS)
+    assert set(resolution.values) == set(ROUTE_FEATURE_IDS)
     assert resolution.values["age"] == age_on_date(date_of_birth)
-    assert resolution.values["covid_infection_severity"] == 3
-    assert resolution.values["months_since_covid"] == 0
     assert resolution.values["bmi"] == 25
-    assert resolution.sources["months_since_covid"] == {
-        "kind": "patient_feature",
-        "id": "months_since_covid",
-        "default_applied": True,
-        "value": 0,
-    }
+    assert "covid_infection_severity" not in resolution.values
+    assert "months_since_covid" not in resolution.values
     assert resolution.sources["bmi"] == {
         "kind": "patient_feature",
         "id": "bmi",

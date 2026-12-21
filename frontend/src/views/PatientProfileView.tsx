@@ -66,6 +66,7 @@ export function PatientProfileView({
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [dateOfBirth, setDateOfBirth] = useState("");
+  const [hadCovid, setHadCovid] = useState(false);
   const [clinicalDrafts, setClinicalDrafts] = useState<Record<string, number>>({});
   const [isSaving, setIsSaving] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -85,6 +86,7 @@ export function PatientProfileView({
     setFirstName(patient.first_name);
     setLastName(patient.last_name);
     setDateOfBirth(patient.clinical_data.date_of_birth);
+    setHadCovid(patient.clinical_data.had_covid);
     setClinicalDrafts({});
   }, [patient?.id, patient?.updated_at]);
 
@@ -142,7 +144,8 @@ export function PatientProfileView({
   const demographicsChanged =
     firstName !== patient.first_name ||
     lastName !== patient.last_name ||
-    dateOfBirth !== patient.clinical_data.date_of_birth;
+    dateOfBirth !== patient.clinical_data.date_of_birth ||
+    hadCovid !== patient.clinical_data.had_covid;
   const defaultedFieldCount = Object.keys(defaultedClinicalValues).length;
   const editedFieldCount = Object.keys(clinicalDrafts).length;
   const clinicalChanged = editedFieldCount > 0 || defaultedFieldCount > 0;
@@ -158,7 +161,8 @@ export function PatientProfileView({
     const payload: PatientUpdatePayload = {
       first_name: firstName.trim(),
       last_name: lastName.trim(),
-      date_of_birth: dateOfBirth
+      date_of_birth: dateOfBirth,
+      had_covid: hadCovid
     };
     if (clinicalChanged) {
       payload.clinical_features = {
@@ -234,7 +238,8 @@ export function PatientProfileView({
           <h1 className="text-3xl font-bold tracking-tight">{patientDisplayName(patient)}</h1>
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
             {formatDate(patient.clinical_data.date_of_birth)}
-            {age !== null && ` (${age})`} · {patient.clinical_data.diagnosis}
+            {age !== null && ` (${age})`} · COVID-19 history:{" "}
+            {patient.clinical_data.had_covid ? "Yes" : "No"}
           </p>
         </div>
         <button
@@ -264,6 +269,16 @@ export function PatientProfileView({
                 value={dateOfBirth}
                 onChange={(event) => setDateOfBirth(event.target.value)}
               />
+            </Field>
+            <Field label="COVID-19 history">
+              <select
+                className={INPUT_CLASS}
+                value={hadCovid ? "yes" : "no"}
+                onChange={(event) => setHadCovid(event.target.value === "yes")}
+              >
+                <option value="no">No</option>
+                <option value="yes">Yes</option>
+              </select>
             </Field>
             {sexField && renderEditableFeature(sexField)}
           </div>

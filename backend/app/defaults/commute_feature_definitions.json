@@ -1,6 +1,6 @@
 {
   "route_id": "commute-ndd-demo",
-  "description": "Route-scoped feature catalog for the synthetic COMMUTE NDD risk-difference demo. It is independent of the legacy global feature catalog and model_feature_order.",
+  "description": "Route-scoped, patient-facing feature catalog for the synthetic COMMUTE NDD risk-difference demo. The two COVID-19 exposure columns are internal model assumptions and are intentionally omitted. It is independent of the legacy global feature catalog and model_feature_order.",
   "features": [
     {
       "id": "age",
@@ -26,34 +26,6 @@
         { "label": "Female", "value": 1 },
         { "label": "Other", "value": 2 }
       ]
-    },
-    {
-      "id": "covid_infection_severity",
-      "label": "Reported COVID-19 infection severity",
-      "dtype": "categorical",
-      "default": 0,
-      "category": "covid",
-      "widget": "select",
-      "help": "The counterfactual comparison sets this to 0 (none).",
-      "options": [
-        { "label": "None", "value": 0 },
-        { "label": "Mild", "value": 1 },
-        { "label": "Moderate", "value": 2 },
-        { "label": "Severe / hospitalized", "value": 3 }
-      ]
-    },
-    {
-      "id": "months_since_covid",
-      "label": "Months since COVID-19 infection",
-      "dtype": "numeric",
-      "default": 0,
-      "category": "covid",
-      "min": 0,
-      "max": 36,
-      "step": 1,
-      "widget": "number",
-      "unit": "months",
-      "help": "The counterfactual comparison sets this to 0."
     },
     {
       "id": "diabetes",

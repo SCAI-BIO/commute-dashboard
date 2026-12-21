@@ -134,7 +134,7 @@ export function RiskDifferenceCard({
           barClass="bg-slate-400/80 dark:bg-slate-500/80"
         />
         <ComparisonBar
-          label="With reported COVID-19"
+          label="With modeled COVID-19 exposure"
           value={riskWithCovid}
           max={max}
           barClass={barClasses(tone)}
@@ -142,9 +142,10 @@ export function RiskDifferenceCard({
       </div>
 
       <p className="text-xs text-slate-400 dark:text-slate-500 leading-relaxed text-center mt-5">
-        Model-estimated risk with the reported exposure compared with the same
-        profile without it. The difference is model-based, not a validated
-        causal estimate.
+        Model-estimated risk under a fixed, modeled COVID-19 exposure compared
+        with the same profile without it. The exposure is a demo assumption, not
+        patient-reported severity. The difference is model-based, not a
+        validated causal estimate.
       </p>
     </Card>
   );

@@ -157,7 +157,7 @@ describe("patient API", () => {
     await createPatient({
       first_name: "Max",
       last_name: "Mustermann",
-      clinical_data: { date_of_birth: "1985-12-10", diagnosis: "F33.1" }
+      clinical_data: { date_of_birth: "1985-12-10", had_covid: true }
     });
     const [url, init] = fetchMock.mock.calls[1] as FetchArgs;
     expect(url).toBe("/api/patients");
@@ -165,7 +165,7 @@ describe("patient API", () => {
     expect(JSON.parse(init?.body as string)).toEqual({
       first_name: "Max",
       last_name: "Mustermann",
-      clinical_data: { date_of_birth: "1985-12-10", diagnosis: "F33.1" }
+      clinical_data: { date_of_birth: "1985-12-10", had_covid: true }
     });
   });
 

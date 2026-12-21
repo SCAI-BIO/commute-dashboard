@@ -22,6 +22,8 @@ from ..defaults.commute_ndd_model import (
     DEFAULT_CONTAMINATION,
     DEFAULT_N_ESTIMATORS,
     DEFAULT_N_SAMPLES,
+    MODELED_COVID_EXPOSURE,
+    MODELED_COVID_EXPOSURE_DESCRIPTION,
     SHAP_SUM_TOLERANCE,
     CommuteNddModel,
     get_commute_ndd_model,
@@ -62,9 +64,24 @@ DISCLAIMER = (
 )
 
 COUNTERFACTUAL_DESCRIPTION = (
-    "The same fitted model applied to the profile with "
-    "covid_infection_severity=0 and months_since_covid=0."
+    "The same fitted model with a fixed modeled COVID-19 exposure "
+    "(covid_infection_severity=3 and months_since_covid=12) compared with the "
+    "same profile with both exposure features set to 0. The exposure is a demo "
+    "assumption, not patient-reported severity."
 )
+
+MODELED_EXPOSURE_DISPLAY = {
+    "covid_infection_severity": {
+        "label": "Modeled COVID-19 exposure severity",
+        "selected_value_label": "Severe / hospitalized (fixed demo assumption)",
+        "category": "covid",
+    },
+    "months_since_covid": {
+        "label": "Modeled months since COVID-19 exposure",
+        "selected_value_label": "12 months (fixed demo assumption)",
+        "category": "covid",
+    },
+}
 
 
 def load_route_feature_set(feature_set_id: str) -> list[FeatureSchema]:
@@ -241,6 +258,10 @@ class CommuteNddRoute:
                         "risk_difference_definition": (
                             "risk_with_covid - risk_without_covid from the same fitted model"
                         ),
+                        "modeled_covid_exposure": {
+                            "description": MODELED_COVID_EXPOSURE_DESCRIPTION,
+                            "values": dict(MODELED_COVID_EXPOSURE),
+                        },
                         "counterfactual": COUNTERFACTUAL_DESCRIPTION,
                         "shap_sum_tolerance": SHAP_SUM_TOLERANCE,
                     },
@@ -267,7 +288,8 @@ class CommuteNddRoute:
         include_explanation: bool,
     ) -> list[OutputBlock]:
         model = self._get_model()
-        profile = {feature.id: values[feature.id] for feature in self._features}
+        route_profile = {feature.id: values[feature.id] for feature in self._features}
+        profile = model.modeled_covid_profile(route_profile)
         counterfactual = model.counterfactual_features(profile)
 
         risk_with_covid = model.predict_proba(profile)
@@ -299,6 +321,7 @@ class CommuteNddRoute:
                     "direction": direction,
                     "counterfactual": {
                         "description": COUNTERFACTUAL_DESCRIPTION,
+                        "modeled_exposure": dict(MODELED_COVID_EXPOSURE),
                         "changed_features": {
                             "covid_infection_severity": 0,
                             "months_since_covid": 0,
@@ -326,8 +349,8 @@ class CommuteNddRoute:
                 value=shap_entries,
                 metadata={
                     "difference_definition": (
-                        "SHAP value for the reported profile minus SHAP value for "
-                        "the counterfactual profile."
+                        "SHAP value for the fixed modeled-exposure profile minus "
+                        "SHAP value for the not-exposed counterfactual profile."
                     ),
                     "sum_tolerance": SHAP_SUM_TOLERANCE,
                     "sorted_by": "abs_shap_value",
@@ -389,24 +412,34 @@ class CommuteNddRoute:
     ) -> list[dict[str, Any]]:
         entries: list[dict[str, Any]] = []
         for index, feature_id in enumerate(self._get_model().feature_cols):
-            feature = self._feature_by_id[feature_id]
             difference = float(shap_with_covid[index]) - float(shap_without_covid[index])
+            is_contrast = feature_id in COVID_FEATURE_IDS
+            if is_contrast:
+                display = MODELED_EXPOSURE_DISPLAY[feature_id]
+                feature_label = display["label"]
+                category = display["category"]
+                selected_value_label = display["selected_value_label"]
+                counterfactual_value_label = "0 (not-exposed baseline)"
+            else:
+                feature = self._feature_by_id[feature_id]
+                feature_label = feature.label
+                category = feature.category
+                selected_value_label = llm_summary_service.format_commute_feature_value(
+                    feature, profile[feature_id]
+                )
+                counterfactual_value_label = llm_summary_service.format_commute_feature_value(
+                    feature, counterfactual[feature_id]
+                )
             entries.append(
                 {
                     "feature_id": feature_id,
-                    "feature_label": feature.label,
-                    "category": feature.category,
-                    "is_counterfactual_contrast": feature_id in COVID_FEATURE_IDS,
+                    "feature_label": feature_label,
+                    "category": category,
+                    "is_counterfactual_contrast": is_contrast,
                     "selected_value": profile[feature_id],
-                    "selected_value_label": llm_summary_service.format_commute_feature_value(
-                        feature, profile[feature_id]
-                    ),
+                    "selected_value_label": selected_value_label,
                     "counterfactual_value": counterfactual[feature_id],
-                    "counterfactual_value_label": (
-                        llm_summary_service.format_commute_feature_value(
-                            feature, counterfactual[feature_id]
-                        )
-                    ),
+                    "counterfactual_value_label": counterfactual_value_label,
                     "shap_with_covid": _round(float(shap_with_covid[index])),
                     "shap_without_covid": _round(float(shap_without_covid[index])),
                     "shap_difference": _round(difference),
