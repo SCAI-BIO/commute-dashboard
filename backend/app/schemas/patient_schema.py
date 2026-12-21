@@ -73,31 +73,3 @@ class PatientRouteInputsRead(BaseModel):
     values: dict[str, Any]
     missing: list[MissingPatientInputRead]
     sources: dict[str, dict[str, Any]]
-
-
-class TreatmentPlanCreate(BaseModel):
-    start_date: date | None = None
-    end_date: date | None = None
-    medications: dict[str, Any] = Field(default_factory=dict)
-    adherence: dict[str, Any] = Field(default_factory=dict)
-
-
-class TreatmentPlanUpdate(BaseModel):
-    start_date: date | None = None
-    end_date: date | None = None
-    medications: dict[str, Any] | None = None
-    adherence: dict[str, Any] | None = None
-
-
-class TreatmentPlanRead(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    id: str
-    patient_id: str
-    clinician_id: str
-    start_date: date | None
-    end_date: date | None
-    medications: dict[str, Any]
-    adherence: dict[str, Any]
-    created_at: datetime
-    updated_at: datetime

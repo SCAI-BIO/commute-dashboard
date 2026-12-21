@@ -16,8 +16,7 @@ def _reset_settings(monkeypatch: pytest.MonkeyPatch) -> None:
         "BACKEND_BASIC_AUTH_PASSWORD",
         "BACKEND_DATABASE_URL",
         "BACKEND_MODELS_DIR",
-        "MODEL_ARTIFACT_PATH",
-        "FEATURES_CONFIG_PATH",
+        "PREDICTION_ROUTES_CONFIG_PATH",
         "GENETICS_CONFIG_PATH",
         "LLM_PROVIDER_URL",
         "LLM_PROVIDER_MODEL",
@@ -56,8 +55,7 @@ def test_settings_use_environment_only(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("BACKEND_BASIC_AUTH_USERNAME", "dashboard-user")
     monkeypatch.setenv("BACKEND_BASIC_AUTH_PASSWORD", "dashboard-password")
     monkeypatch.setenv("BACKEND_DATABASE_URL", "sqlite:///./env.sqlite3")
-    monkeypatch.setenv("MODEL_ARTIFACT_PATH", "/models/model.pkl")
-    monkeypatch.setenv("FEATURES_CONFIG_PATH", "/configs/features.json")
+    monkeypatch.setenv("PREDICTION_ROUTES_CONFIG_PATH", "/configs/prediction_routes.json")
     monkeypatch.setenv("GENETICS_CONFIG_PATH", "/configs/genetics.json")
     monkeypatch.setenv("LLM_PROVIDER_URL", "http://localhost:11434")
     monkeypatch.setenv("LLM_PROVIDER_MODEL", "llama3")
@@ -71,8 +69,7 @@ def test_settings_use_environment_only(monkeypatch: pytest.MonkeyPatch) -> None:
     assert backend_settings.backend_basic_auth_username == "dashboard-user"
     assert backend_settings.backend_basic_auth_password == "dashboard-password"
     assert backend_settings.backend_database_url == "sqlite:///./env.sqlite3"
-    assert backend_settings.model_artifact_path == "/models/model.pkl"
-    assert backend_settings.features_config_path == "/configs/features.json"
+    assert backend_settings.prediction_routes_config_path == "/configs/prediction_routes.json"
     assert backend_settings.genetics_config_path == "/configs/genetics.json"
     assert backend_settings.llm_provider_url == "http://localhost:11434"
     assert backend_settings.llm_provider_model == "llama3"
@@ -106,8 +103,7 @@ def test_settings_load_values_from_toml_file(tmp_path: Path, monkeypatch: pytest
                 'backend_basic_auth_username = "file-user"',
                 'backend_basic_auth_password = "file-password"',
                 'backend_database_url = "sqlite:///./file.sqlite3"',
-                'model_artifact_path = "/file/model.pkl"',
-                'features_config_path = "/file/features.json"',
+                'prediction_routes_config_path = "/file/prediction_routes.json"',
                 'genetics_config_path = "/file/genetics.json"',
             ]
         ),
@@ -122,8 +118,7 @@ def test_settings_load_values_from_toml_file(tmp_path: Path, monkeypatch: pytest
     assert backend_settings.backend_basic_auth_username == "file-user"
     assert backend_settings.backend_basic_auth_password == "file-password"
     assert backend_settings.backend_database_url == "sqlite:///./file.sqlite3"
-    assert backend_settings.model_artifact_path == "/file/model.pkl"
-    assert backend_settings.features_config_path == "/file/features.json"
+    assert backend_settings.prediction_routes_config_path == "/file/prediction_routes.json"
     assert backend_settings.genetics_config_path == "/file/genetics.json"
 
 
@@ -137,8 +132,7 @@ def test_settings_env_overrides_file_values(tmp_path: Path, monkeypatch: pytest.
                 'backend_basic_auth_username = "file-user"',
                 'backend_basic_auth_password = "file-password"',
                 'backend_database_url = "sqlite:///./file.sqlite3"',
-                'model_artifact_path = "/file/model.pkl"',
-                'features_config_path = "/file/features.json"',
+                'prediction_routes_config_path = "/file/prediction_routes.json"',
                 'genetics_config_path = "/file/genetics.json"',
             ]
         ),
@@ -150,8 +144,7 @@ def test_settings_env_overrides_file_values(tmp_path: Path, monkeypatch: pytest.
     monkeypatch.setenv("BACKEND_BASIC_AUTH_USERNAME", "env-user")
     monkeypatch.setenv("BACKEND_BASIC_AUTH_PASSWORD", "env-password")
     monkeypatch.setenv("BACKEND_DATABASE_URL", "sqlite:///./env.sqlite3")
-    monkeypatch.setenv("MODEL_ARTIFACT_PATH", "/env/model.pkl")
-    monkeypatch.setenv("FEATURES_CONFIG_PATH", "/env/features.json")
+    monkeypatch.setenv("PREDICTION_ROUTES_CONFIG_PATH", "/env/prediction_routes.json")
 
     backend_settings = settings.get_backend_settings()
 
@@ -160,5 +153,18 @@ def test_settings_env_overrides_file_values(tmp_path: Path, monkeypatch: pytest.
     assert backend_settings.backend_basic_auth_username == "env-user"
     assert backend_settings.backend_basic_auth_password == "env-password"
     assert backend_settings.backend_database_url == "sqlite:///./env.sqlite3"
-    assert backend_settings.model_artifact_path == "/env/model.pkl"
-    assert backend_settings.features_config_path == "/env/features.json"
+    assert backend_settings.prediction_routes_config_path == "/env/prediction_routes.json"
+
+
+def test_removed_model_and_feature_paths_are_not_settings(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("MODEL_ARTIFACT_PATH", "/models/model.pkl")
+    monkeypatch.setenv("FEATURES_CONFIG_PATH", "/configs/features.json")
+
+    backend_settings = settings.get_backend_settings()
+
+    assert "model_artifact_path" not in settings.BackendSettings.model_fields
+    assert "features_config_path" not in settings.BackendSettings.model_fields
+    assert not hasattr(backend_settings, "model_artifact_path")
+    assert not hasattr(backend_settings, "features_config_path")

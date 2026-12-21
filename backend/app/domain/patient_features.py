@@ -2,9 +2,8 @@
 
 The catalog is the single source of truth for patient data that may be stored
 on a patient record or used to resolve a prediction route's model-facing
-features. It intentionally excludes treatment-plan fields (medications and
-adherence): treatment plans are legacy-only and are never an input source for
-COMMUTE patient-centric routes.
+features. Treatment plans are not persisted, so they are never an input source
+for COMMUTE patient-centric routes.
 
 Feature ids are stable. A route may use a different id for the same concept and
 declare an alias mapping in its patient-input mapping; the bridge resolves both

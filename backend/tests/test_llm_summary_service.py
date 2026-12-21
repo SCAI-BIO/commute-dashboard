@@ -1,26 +1,10 @@
 import json
 
-import numpy as np
-
 from app.predictions.commute_ndd_provider import load_route_feature_set
 from app.services.llm_summary_service import (
     build_commute_ndd_llm_prompt,
-    build_llm_prompt,
     format_commute_feature_value,
 )
-
-
-def _values() -> dict:
-    return {"phq9": 20, "duration_months": 24, "previous_failures": 3}
-
-
-def test_prompt_instructs_inline_pmid_citation_format() -> None:
-    shap_vals = np.array([0.5, -0.3, 0.2])
-
-    prompt = build_llm_prompt(_values(), 0.7, shap_vals, list(_values()))
-
-    rules = json.loads(prompt)["rules"]
-    assert any("PMID: <id>" in rule for rule in rules)
 
 
 def test_commute_ndd_prompt_is_grounded_and_forbids_clinical_claims() -> None:

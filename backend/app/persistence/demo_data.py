@@ -1,11 +1,10 @@
 from datetime import date
 from typing import Any
 
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .patient_record import Patient, PatientClinicalData, TreatmentPlan
-from ..io.feature_loader import validate_feature_values
+from .patient_record import Patient, PatientClinicalData
+from ..domain.patient_features import validate_patient_feature_values
 from ..io.genetics_loader import get_configured_genes
 from ..security.basic_auth import DEFAULT_CLINICIAN_ID
 from ..services import pgx_service
@@ -39,52 +38,6 @@ SECOND_DEMO_CLINICAL_FEATURES = {
     "substance_use": 0,
     "comorbid_anxiety": 1,
 }
-DEMO_TREATMENT_PLANS = (
-    (
-        "00000000-0000-4000-8000-000000000101",
-        date(2023, 1, 15),
-        date(2023, 6, 30),
-        {"sertraline_mg": 100, "quetiapine_mg": 0, "lithium_mg": 0},
-        {"adherence_pct": 85, "early_improvement": 1, "side_effects": 1},
-    ),
-    (
-        "00000000-0000-4000-8000-000000000102",
-        date(2023, 7, 1),
-        date(2024, 3, 31),
-        {"sertraline_mg": 200, "quetiapine_mg": 0, "lithium_mg": 0},
-        {"adherence_pct": 70, "early_improvement": 0, "side_effects": 2},
-    ),
-    (
-        "00000000-0000-4000-8000-000000000103",
-        date(2024, 4, 1),
-        None,
-        {"sertraline_mg": 200, "quetiapine_mg": 150, "lithium_mg": 800},
-        {"adherence_pct": 60, "early_improvement": 0, "side_effects": 2},
-    ),
-)
-SECOND_DEMO_TREATMENT_PLANS = (
-    (
-        "00000000-0000-4000-8000-000000000201",
-        date(2022, 3, 1),
-        date(2022, 12, 31),
-        {"sertraline_mg": 50, "quetiapine_mg": 0, "lithium_mg": 0},
-        {"adherence_pct": 90, "early_improvement": 1, "side_effects": 1},
-    ),
-    (
-        "00000000-0000-4000-8000-000000000202",
-        date(2023, 1, 1),
-        date(2023, 10, 31),
-        {"sertraline_mg": 150, "quetiapine_mg": 0, "lithium_mg": 0},
-        {"adherence_pct": 75, "early_improvement": 0, "side_effects": 2},
-    ),
-    (
-        "00000000-0000-4000-8000-000000000203",
-        date(2023, 11, 1),
-        None,
-        {"sertraline_mg": 150, "quetiapine_mg": 150, "lithium_mg": 600},
-        {"adherence_pct": 55, "early_improvement": 0, "side_effects": 3},
-    ),
-)
 
 
 def _demo_genetics(preferred: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -149,50 +102,13 @@ def _upsert_patient(
     return patient
 
 
-def _upsert_treatment_plans(
-    session: Session,
-    *,
-    patient: Patient,
-    clinician_id: str,
-    plans: tuple[tuple[str, date, date | None, dict[str, int], dict[str, int]], ...],
-) -> None:
-    existing_plans = {
-        plan.id: plan
-        for plan in session.scalars(
-            select(TreatmentPlan).where(TreatmentPlan.patient_id == patient.id)
-        )
-    }
-    for plan_id, start_date, end_date, medication_values, adherence_values in plans:
-        medications = validate_feature_values("medications", medication_values, include_defaults=True)
-        adherence = validate_feature_values("adherence", adherence_values, include_defaults=True)
-        plan = existing_plans.get(plan_id)
-        if plan is None:
-            session.add(
-                TreatmentPlan(
-                    id=plan_id,
-                    patient=patient,
-                    clinician_id=clinician_id,
-                    start_date=start_date,
-                    end_date=end_date,
-                    medications=medications,
-                    adherence=adherence,
-                )
-            )
-        else:
-            plan.clinician_id = clinician_id
-            plan.start_date = start_date
-            plan.end_date = end_date
-            plan.medications = medications
-            plan.adherence = adherence
-
-
 def seed_demo_data() -> None:
     settings = get_backend_settings()
     clinician_id = settings.backend_basic_auth_username or DEFAULT_CLINICIAN_ID
-    clinical_defaults = validate_feature_values("clinical", {}, include_defaults=True)
+    clinical_defaults = validate_patient_feature_values({}, include_defaults=True)
 
     with get_session_factory()() as session:
-        patient = _upsert_patient(
+        _upsert_patient(
             session,
             patient_id=DEMO_PATIENT_ID,
             clinician_id=clinician_id,
@@ -204,14 +120,8 @@ def seed_demo_data() -> None:
             clinical_features=clinical_defaults,
             genetics=_demo_genetics(DEMO_GENETICS),
         )
-        _upsert_treatment_plans(
-            session,
-            patient=patient,
-            clinician_id=clinician_id,
-            plans=DEMO_TREATMENT_PLANS,
-        )
 
-        second_patient = _upsert_patient(
+        _upsert_patient(
             session,
             patient_id=DEMO_SECOND_PATIENT_ID,
             clinician_id=clinician_id,
@@ -220,17 +130,10 @@ def seed_demo_data() -> None:
             date_of_birth=date(1972, 11, 3),
             had_covid=False,
             first_covid_date=None,
-            clinical_features=validate_feature_values(
-                "clinical",
+            clinical_features=validate_patient_feature_values(
                 SECOND_DEMO_CLINICAL_FEATURES,
                 include_defaults=True,
             ),
             genetics=_demo_genetics(SECOND_DEMO_GENETICS),
-        )
-        _upsert_treatment_plans(
-            session,
-            patient=second_patient,
-            clinician_id=clinician_id,
-            plans=SECOND_DEMO_TREATMENT_PLANS,
         )
         session.commit()

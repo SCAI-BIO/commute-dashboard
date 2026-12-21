@@ -29,7 +29,7 @@ class RouteConfig(BaseModel):
     config: dict[str, Any] = Field(default_factory=dict)
     # Optional per-route patient input mapping. Its presence opts the route
     # into the patient-centric resolver; absent means the route is not
-    # patient-centric (for example a legacy-only route).
+    # patient-centric.
     patient_inputs: dict[str, PatientInputSource] | None = None
     # When true, a route feature with no stored or derived patient value may
     # fall back to the feature's declared default. This keeps route defaults
@@ -55,18 +55,7 @@ class RouteConfig(BaseModel):
 class PredictionRoutesConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    legacy_route_id: str | None = None
     routes: list[RouteConfig] = Field(default_factory=list)
-
-    @field_validator("legacy_route_id", mode="before")
-    @classmethod
-    def _strip_legacy_route_id(cls, value: Any) -> Any:
-        if value is None:
-            return None
-        if not isinstance(value, str):
-            return value
-        stripped = value.strip()
-        return stripped or None
 
     @model_validator(mode="after")
     def _validate_routes(self) -> "PredictionRoutesConfig":

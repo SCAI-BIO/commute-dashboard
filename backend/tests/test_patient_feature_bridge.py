@@ -2,7 +2,6 @@ import json
 from collections.abc import Iterator
 from datetime import date
 from pathlib import Path
-from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -14,18 +13,14 @@ from app.domain.patient_features import (
     get_patient_feature_catalog,
     validate_patient_feature_values,
 )
-from app.io.feature_loader import _reset_feature_loader_for_tests
 from app.main import app
 from app.persistence.database import _reset_database_for_tests, get_session_factory
 from app.persistence.patient_repository import PatientRepository
 from app.predictions.base import RouteDescriptor, RouteNotFoundError
-from app.predictions.commute_ndd_provider import CommuteNddProvider
 from app.predictions.config import (
     PredictionRoutesConfig,
     RouteConfig,
-    load_prediction_routes_config,
 )
-from app.predictions.demo_provider import InProcessDemoProvider
 from app.predictions.features import FeatureSchema
 from app.predictions.patient_inputs import (
     PatientInputMappingError,
@@ -211,10 +206,8 @@ def client(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[TestClie
     monkeypatch.setenv("BACKEND_BASIC_AUTH_USERNAME", "clinician")
     monkeypatch.setenv("BACKEND_BASIC_AUTH_PASSWORD", "password")
     monkeypatch.setenv("PREDICTION_ROUTES_CONFIG_PATH", str(config_path))
-    monkeypatch.delenv("FEATURES_CONFIG_PATH", raising=False)
 
     _reset_backend_settings_for_tests()
-    _reset_feature_loader_for_tests()
     _reset_patient_feature_catalog_for_tests()
     _reset_database_for_tests()
     _reset_provider_registry_for_tests()
@@ -227,7 +220,6 @@ def client(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[TestClie
         yield test_client
 
     _reset_backend_settings_for_tests()
-    _reset_feature_loader_for_tests()
     _reset_patient_feature_catalog_for_tests()
     _reset_database_for_tests()
     _reset_provider_registry_for_tests()
@@ -766,46 +758,6 @@ def test_resolver_returns_404_for_unknown_unavailable_and_non_patient_routes(
     legacy_only = client.get(f"{base}/patient-legacy-only/inputs", auth=_auth())
     assert legacy_only.status_code == 404
     assert "does not declare patient input mappings" in legacy_only.json()["detail"]
-
-
-def test_builtin_demo_route_resolves_patient_inputs_with_explicit_demo_defaults() -> None:
-    config = load_prediction_routes_config(
-        Path(__file__).resolve().parents[1] / "app" / "defaults" / "prediction_routes.json"
-    )
-    providers = ProviderRegistry()
-    providers.register(InProcessDemoProvider())
-    providers.register(CommuteNddProvider())
-    registry = PredictionRouteRegistry(config, providers)
-
-    date_of_birth = date(1985, 12, 10)
-    patient = SimpleNamespace(
-        id="demo-patient",
-        clinical_data=SimpleNamespace(
-            date_of_birth=date_of_birth,
-            had_covid=True,
-            clinical_features={
-                "sex_at_birth": 1,
-                "phq9": 18,
-                "duration_months": 6,
-                "previous_failures": 1,
-                "sleep_severity": 1,
-                "substance_use": 0,
-                "comorbid_anxiety": 0,
-            },
-        ),
-    )
-
-    resolution = registry.resolve_patient_inputs("treatment-resistance-demo", patient)
-
-    assert resolution.missing == []
-    assert resolution.values["sex_at_birth"] == 1
-    assert resolution.values["phq9"] == 18
-    assert resolution.values["age"] == age_on_date(date_of_birth)
-    assert resolution.values["sertraline_mg"] == 100
-    assert resolution.values["adherence_pct"] == 80
-    assert resolution.values["side_effects"] == 1
-    assert resolution.sources["phq9"] == {"kind": "patient_feature", "id": "phq9"}
-    assert resolution.sources["sertraline_mg"] == {"kind": "default", "value": 100}
 
 
 def test_resolver_requires_auth_and_patient_scoping(client: TestClient) -> None:
