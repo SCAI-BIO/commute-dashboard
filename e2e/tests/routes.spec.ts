@@ -68,11 +68,13 @@ test.describe("patient-centric result routes", () => {
     ).toHaveCount(0);
     await expect(page.getByText(/Anomaly detected|No anomaly/)).toBeVisible();
     await expect(page.getByRole("button", { name: "Explain" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Medical" })).toHaveAttribute(
-      "aria-pressed",
-      "true"
-    );
-    await expect(page.getByRole("button", { name: "Patient" })).toBeVisible();
+    const routeViewSwitch = page.getByRole("group", { name: "Route view" });
+    await expect(
+      routeViewSwitch.getByRole("button", { name: "Medical", exact: true })
+    ).toHaveAttribute("aria-pressed", "true");
+    await expect(
+      routeViewSwitch.getByRole("button", { name: "Patient", exact: true })
+    ).toBeVisible();
   });
 
   test("switches the COMMUTE route between patient and medical views and deep-links", async ({
@@ -105,7 +107,8 @@ test.describe("patient-centric result routes", () => {
     await expect(actionItems.getByText(/associated with/i).first()).toBeVisible();
     await expect(page.getByText(/model-based comparison, not a validated causal estimate/i)).toBeVisible();
 
-    await page.getByRole("button", { name: "Medical" }).click();
+    const routeViewSwitch = page.getByRole("group", { name: "Route view" });
+    await routeViewSwitch.getByRole("button", { name: "Medical", exact: true }).click();
     await expect(page).toHaveURL(/\?view=medical$/);
     await expect(page.getByText("Resolved from the patient record")).toBeVisible();
     await expect(page.getByText("Risk-difference feature contributions")).toBeVisible();
@@ -117,10 +120,9 @@ test.describe("patient-centric result routes", () => {
 
     await page.goto(`${routeUrl}?view=unknown`);
     await expect(page.getByText("Resolved from the patient record")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Medical" })).toHaveAttribute(
-      "aria-pressed",
-      "true"
-    );
+    await expect(
+      routeViewSwitch.getByRole("button", { name: "Medical", exact: true })
+    ).toHaveAttribute("aria-pressed", "true");
   });
 
   test("legacy result paths re-enter the selected patient's default route flow", async ({ page }) => {
