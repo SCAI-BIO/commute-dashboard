@@ -29,8 +29,6 @@ def test_commute_ndd_prompt_is_grounded_and_forbids_clinical_claims() -> None:
     values = {
         "age": 62,
         "sex_at_birth": 1,
-        "covid_infection_severity": 3,
-        "months_since_covid": 12,
         "diabetes": 1,
         "hypertension": 1,
         "cardiovascular_disease": 0,
@@ -46,28 +44,16 @@ def test_commute_ndd_prompt_is_grounded_and_forbids_clinical_claims() -> None:
     }
     shap_entries = [
         {
-            "feature_id": "covid_infection_severity",
-            "feature_label": "Modeled COVID-19 exposure severity",
-            "selected_value_label": "Severe / hospitalized (fixed demo assumption)",
-            "shap_difference": 0.18,
-            "is_counterfactual_contrast": True,
-        },
-        {
-            "feature_id": "months_since_covid",
-            "feature_label": "Modeled months since COVID-19 exposure",
-            "selected_value_label": "12 months (fixed demo assumption)",
-            "shap_difference": 0.04,
-            "is_counterfactual_contrast": True,
-        },
-        {
             "feature_id": "bmi",
-            "shap_difference": 0.01,
-            "is_counterfactual_contrast": False,
+            "feature_label": "Body mass index",
+            "selected_value_label": "29.5 kg/m2",
+            "shap_value": 0.01,
         },
         {
             "feature_id": "physical_activity_minutes_per_week",
-            "shap_difference": -0.02,
-            "is_counterfactual_contrast": False,
+            "feature_label": "Physical activity",
+            "selected_value_label": "60 minutes/week",
+            "shap_value": -0.02,
         },
     ]
 
@@ -87,30 +73,23 @@ def test_commute_ndd_prompt_is_grounded_and_forbids_clinical_claims() -> None:
     assert payload["validated_model"] is False
     assert payload["risk_difference"] == 0.2
     assert payload["features_raising_risk"][0]["feature_id"] == "bmi"
-    assert "covid_infection_severity" not in {
-        item["feature_id"] for item in payload["features_raising_risk"]
-    }
+    assert payload["features_raising_risk"][0]["selected_value"] == "29.5 kg/m2"
+    assert payload["features_raising_risk"][0]["shap_value"] == 0.01
     assert payload["features_lowering_risk"][0]["feature_id"] == (
         "physical_activity_minutes_per_week"
     )
-    assert {
-        item["feature_id"] for item in payload["counterfactual_contrast"]
-    } == {"covid_infection_severity", "months_since_covid"}
-    contrast_by_id = {
-        item["feature_id"]: item for item in payload["counterfactual_contrast"]
-    }
-    assert contrast_by_id["covid_infection_severity"]["feature_label"] == (
-        "Modeled COVID-19 exposure severity"
-    )
-    assert contrast_by_id["covid_infection_severity"]["selected_value"] == (
-        "Severe / hospitalized (fixed demo assumption)"
-    )
+    assert "counterfactual_contrast" not in payload
+    assert "counterfactual/baseline" in payload["feature_contributions_basis"]
+    assert "not the risk difference" in payload["feature_contributions_note"]
+    assert "excluded from the contribution chart" in payload["feature_contributions_note"]
     assert "fixed modeled COVID-19 exposure" in payload["counterfactual_definition"]
     assert "not patient-reported severity" in payload["counterfactual_definition"]
     assert "PMID" not in json.dumps(payload["features_raising_risk"])
     rules = " ".join(payload["rules"]).lower()
     assert "not a validated commute model" in rules
     assert "not a validated causal estimate" in rules
+    assert "not the risk difference" in rules
+    assert "do not include covid-19 severity" in rules
     assert "do not invent pmids" in rules
     assert "do not mention treatment resistance" in rules
     assert "do not give medical advice" in rules

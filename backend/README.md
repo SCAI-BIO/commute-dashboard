@@ -730,7 +730,7 @@ used.
       "features": [ … ],
       "outputs": [
         { "type": "classification", "id": "risk_difference", "label": "Estimated NDD risk difference", "required": true },
-        { "type": "shap", "id": "shap", "label": "Feature contributions to the risk difference", "required": true },
+        { "type": "shap", "id": "shap", "label": "Counterfactual baseline feature contributions", "required": true },
         { "type": "anomaly", "id": "anomaly", "label": "Anomaly flag (yes/no)", "required": true },
         { "type": "text_explanation", "id": "explanation", "label": "Explanation", "required": false }
       ],
@@ -773,9 +773,12 @@ instead of it through the same configuration mechanism.
 - An `IsolationForest` with a documented `contamination` is fitted on the
   held-out synthetic test split. `is_anomaly(profile)` returns `True` when the
   detector predicts `-1` (yes) and `False` otherwise (no).
-- SHAP uses one explainer/background for both the modeled-exposure and
-  not-exposed rows, so the per-feature SHAP difference sums to the risk
-  difference within the documented tolerance (`1e-4`).
+- The model can compute SHAP for both the modeled-exposure and not-exposed rows
+  with one explainer/background; their per-feature difference sums to the risk
+  difference within the documented tolerance (`1e-4`). The public feature
+  contribution output deliberately uses only the not-exposed/counterfactual
+  SHAP basis, so the displayed chart explains baseline risk rather than the
+  risk-difference contrast.
 - The route config accepts `feature_set` (`commute_ndd`), `n_samples`,
   `n_estimators`, `random_state`, and `contamination`. Tests and deployments can
   inject smaller sizes without code changes.
@@ -843,21 +846,23 @@ treatment plan.
 - `classification` (`id: risk_difference`) contains at least `score`, `label`,
   `risk_with_covid`, `risk_without_covid`, `risk_difference`, and `direction`.
   Its metadata and value also describe the counterfactual and thresholds.
-- `shap` (`id: shap`) contains one entry per model feature with the
-  modeled-exposure and counterfactual values, `shap_with_covid`,
-  `shap_without_covid`, `shap_difference`, `abs_shap_value`, and `direction`,
-  sorted by absolute difference. The sum of `shap_difference` approximates the
-  risk difference within the documented tolerance. The two internal exposure
-  entries carry `is_counterfactual_contrast: true`, the fixed-assumption labels,
-  and are shown separately from the factual clinical factors. The frontend uses
-  `shap_with_covid` to rank clinical factors, so the exposure features are not
-  presented as independent predictors.
+- `shap` (`id: shap`, label `Counterfactual baseline feature contributions`)
+  contains only the 14 patient-facing clinical features. Each entry has the
+  counterfactual/baseline `selected_value`, its formatted label, the
+  counterfactual `shap_value`, `abs_shap_value`, and `direction`, sorted by
+  absolute contribution. The two exposure columns are excluded entirely and
+  are listed in metadata `excluded_features`; they are not chart entries or
+  independent predictors. Metadata declares the counterfactual basis and states
+  that these values explain the counterfactual/baseline risk, not the risk
+  difference or the modeled-exposure risk. They no longer reconcile the risk
+  difference; use the classification block for that contrast.
 - `anomaly` (`id: anomaly`) is a boolean yes/no value with metadata naming the
   detector, contamination, and the explicit yes/no answer.
 - `text_explanation` (`id: explanation`) is returned only by `/explain`. The
-  NDD prompt is grounded in the risk difference and SHAP difference, omits
-  treatment-resistance/depression framing, invents no PMIDs or clinical claims,
-  and states that the output is model-derived, a demo, and not medical advice.
+  NDD prompt is grounded in the risk difference and the counterfactual/baseline
+  feature contributions, omits treatment-resistance/depression framing, invents
+  no PMIDs or clinical claims, and states that the output is model-derived, a
+  demo, and not medical advice.
   `/predict` still works when the LLM is unavailable; `/explain` returns the
   existing clear 502 error. The existing explain daily cap still applies.
 

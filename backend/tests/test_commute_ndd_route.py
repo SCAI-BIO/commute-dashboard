@@ -403,21 +403,44 @@ def test_predict_returns_classification_shap_and_anomaly_without_explanation() -
         "decreased_below": -0.005,
     }
 
-    shap_entries = outputs["shap"]["value"]
-    assert len(shap_entries) == len(COMMUTE_FEATURE_COLUMNS)
+    shap_block = outputs["shap"]
+    shap_entries = shap_block["value"]
+    assert len(shap_entries) == len(ROUTE_FEATURE_IDS)
+    assert {entry["feature_id"] for entry in shap_entries} == set(ROUTE_FEATURE_IDS)
+    assert "covid_infection_severity" not in {
+        entry["feature_id"] for entry in shap_entries
+    }
+    assert "months_since_covid" not in {
+        entry["feature_id"] for entry in shap_entries
+    }
     assert [entry["abs_shap_value"] for entry in shap_entries] == sorted(
         [entry["abs_shap_value"] for entry in shap_entries],
         reverse=True,
     )
-    assert {
-        entry["feature_id"]
-        for entry in shap_entries
-        if entry["is_counterfactual_contrast"]
-    } == {"covid_infection_severity", "months_since_covid"}
-    assert sum(entry["shap_difference"] for entry in shap_entries) == pytest.approx(
-        classification["risk_difference"],
-        abs=1e-4,
-    )
+    assert shap_block["metadata"]["basis"] == "counterfactual"
+    assert "not the risk difference" in shap_block["metadata"]["basis_note"]
+    assert "do not reconcile the risk difference" in shap_block["metadata"]["sum_note"]
+    assert set(shap_block["metadata"]["excluded_features"]) == {
+        "covid_infection_severity",
+        "months_since_covid",
+    }
+    assert all("shap_difference" not in entry for entry in shap_entries)
+    assert all("shap_with_covid" not in entry for entry in shap_entries)
+    assert all("is_counterfactual_contrast" not in entry for entry in shap_entries)
+
+    baseline_model = get_commute_ndd_model()
+    baseline_profile = baseline_model.modeled_covid_profile(TYPICAL_PROFILE)
+    baseline_counterfactual = baseline_model.counterfactual_features(baseline_profile)
+    baseline_shap = baseline_model.get_shap_values(baseline_counterfactual)
+    expected_shap = {
+        feature_id: float(baseline_shap[index])
+        for index, feature_id in enumerate(baseline_model.feature_cols)
+        if feature_id in ROUTE_FEATURE_IDS
+    }
+    for entry in shap_entries:
+        assert entry["shap_value"] == pytest.approx(
+            expected_shap[entry["feature_id"]], abs=1e-6
+        )
 
     anomaly = outputs["anomaly"]
     assert isinstance(anomaly["value"], bool)

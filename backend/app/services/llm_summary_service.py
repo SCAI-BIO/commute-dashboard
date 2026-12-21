@@ -193,11 +193,10 @@ def _commute_influential_features(
     features_by_id = {getattr(feature, "id", ""): feature for feature in features}
     raising: list[dict[str, Any]] = []
     lowering: list[dict[str, Any]] = []
-    contrast: list[dict[str, Any]] = []
     for entry in shap_entries:
         feature_id = entry["feature_id"]
         feature = features_by_id.get(feature_id)
-        difference = float(entry.get("shap_difference", entry.get("shap_value", 0.0)))
+        contribution = float(entry.get("shap_value", 0.0))
         item = {
             "feature_id": feature_id,
             "feature_label": entry.get("feature_label")
@@ -208,19 +207,16 @@ def _commute_influential_features(
                 if feature is not None
                 else values.get(feature_id)
             ),
-            "shap_difference": round(difference, 6),
+            "shap_value": round(contribution, 6),
         }
-        if entry.get("is_counterfactual_contrast"):
-            contrast.append(item)
-            continue
-        if difference > 0 and len(raising) < MAX_COMMUTE_INFLUENTIAL_FEATURES:
+        if contribution > 0 and len(raising) < MAX_COMMUTE_INFLUENTIAL_FEATURES:
             bucket = raising
-        elif difference < 0 and len(lowering) < MAX_COMMUTE_INFLUENTIAL_FEATURES:
+        elif contribution < 0 and len(lowering) < MAX_COMMUTE_INFLUENTIAL_FEATURES:
             bucket = lowering
         else:
             continue
         bucket.append(item)
-    return {"raising": raising, "lowering": lowering, "contrast": contrast}
+    return {"raising": raising, "lowering": lowering}
 
 
 def build_commute_ndd_llm_prompt(
@@ -240,8 +236,9 @@ def build_commute_ndd_llm_prompt(
     prompt_payload = {
         "task": (
             "Explain, in plain language, the model-derived NDD risk difference "
-            "for this synthetic demo using only the supplied values and "
-            "SHAP differences."
+            "for this synthetic demo using only the supplied values, "
+            "counterfactual feature contributions, and risk-difference "
+            "definition."
         ),
         "demo_model": True,
         "validated_model": False,
@@ -259,14 +256,24 @@ def build_commute_ndd_llm_prompt(
         "risk_difference": round(float(risk_difference), 6),
         "risk_label": label,
         "anomaly_flag": bool(is_anomaly),
+        "feature_contributions_basis": (
+            "counterfactual/baseline profile (not exposed; "
+            "covid_infection_severity=0, months_since_covid=0)"
+        ),
+        "feature_contributions_note": (
+            "Feature contributions explain the counterfactual/baseline risk, "
+            "not the risk difference or the modeled-exposure risk. COVID-19 "
+            "severity and months since COVID are excluded from the contribution "
+            "chart."
+        ),
         "features_raising_risk": influential["raising"],
         "features_lowering_risk": influential["lowering"],
-        "counterfactual_contrast": influential["contrast"],
         "rules": [
             "Use plain language and keep the explanation to 2-4 short sentences.",
             "Only mention features and values supplied in this payload.",
-            "Explain the counterfactual_contrast as the defined modeled with-exposure versus not-exposed comparison; do not describe those features as independent clinical predictors.",
-            "Use features_raising_risk and features_lowering_risk only for clinical factors.",
+            "Use features_raising_risk and features_lowering_risk to explain the counterfactual/baseline risk, not the risk difference.",
+            "Do not present feature contributions as contributions to the risk difference.",
+            "Do not include COVID-19 severity or months since COVID in the feature contributions; they are fixed modeling assumptions and are not patient-settable inputs.",
             "The COVID-19 exposure is a fixed modeling assumption for this demo, not patient-reported severity.",
             "State that this is a synthetic demonstration model, not a validated COMMUTE model.",
             "State that the risk difference is model-based, not a validated causal estimate.",

@@ -67,16 +67,23 @@ describe("output renderers", () => {
     expect(screen.getByText("-0.20")).toBeInTheDocument();
   });
 
-  it("separates counterfactual contrast features from clinical SHAP factors", () => {
+  it("renders counterfactual baseline contributions and excludes exposure features", () => {
     renderBlock(commuteShapBlock);
-    expect(screen.getByText("Clinical factors (factual risk)")).toBeInTheDocument();
-    expect(screen.getByText("Body mass index")).toBeInTheDocument();
-    expect(screen.getByText("Counterfactual contrast")).toBeInTheDocument();
-    expect(screen.getByText("Modeled COVID-19 exposure severity")).toBeInTheDocument();
-    expect(screen.getByText("Modeled months since COVID-19 exposure")).toBeInTheDocument();
+
     expect(
-      screen.getByText(/not treated as an independent predictor/i)
+      screen.getByText("Counterfactual baseline feature contributions")
     ).toBeInTheDocument();
+    expect(screen.getByText(/counterfactual\/baseline risk/i)).toBeInTheDocument();
+    expect(screen.getByText(/do not reconcile the risk difference/i)).toBeInTheDocument();
+    expect(screen.getByText("Body mass index")).toBeInTheDocument();
+    expect(screen.getByText("Physical activity")).toBeInTheDocument();
+    expect(
+      screen.queryByText("Modeled COVID-19 exposure severity")
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("Modeled months since COVID-19 exposure")
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText("Counterfactual contrast")).not.toBeInTheDocument();
   });
 
   it("renders a text explanation as markdown", () => {

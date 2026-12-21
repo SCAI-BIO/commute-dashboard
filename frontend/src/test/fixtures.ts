@@ -162,33 +162,36 @@ export const shapBlock: OutputBlock = {
 export const commuteShapBlock: OutputBlock = {
   type: "shap",
   id: "shap",
-  label: "Feature contributions",
+  label: "Counterfactual baseline feature contributions",
   value: [
-    {
-      feature_id: "covid_infection_severity",
-      feature_label: "Modeled COVID-19 exposure severity",
-      is_counterfactual_contrast: true,
-      shap_with_covid: 0.2,
-      shap_difference: 0.18,
-      shap_value: 0.18
-    },
-    {
-      feature_id: "months_since_covid",
-      feature_label: "Modeled months since COVID-19 exposure",
-      is_counterfactual_contrast: true,
-      shap_with_covid: 0.03,
-      shap_difference: 0.04,
-      shap_value: 0.04
-    },
     {
       feature_id: "bmi",
       feature_label: "Body mass index",
-      is_counterfactual_contrast: false,
-      shap_with_covid: 0.05,
-      shap_difference: 0,
-      shap_value: 0
+      selected_value: 27.5,
+      selected_value_label: "27.5 kg/m2",
+      shap_value: 0.05,
+      abs_shap_value: 0.05,
+      direction: "raises"
+    },
+    {
+      feature_id: "physical_activity_minutes_per_week",
+      feature_label: "Physical activity",
+      selected_value: 150,
+      selected_value_label: "150 minutes/week",
+      shap_value: -0.02,
+      abs_shap_value: 0.02,
+      direction: "lowers"
     }
-  ]
+  ],
+  metadata: {
+    basis: "counterfactual",
+    basis_description:
+      "SHAP contributions for the not-exposed counterfactual profile.",
+    basis_note:
+      "These contributions explain the counterfactual/baseline risk, not the risk difference or the modeled-exposure risk.",
+    sum_note:
+      "These SHAP values do not reconcile the risk difference; use the classification output for that contrast."
+  }
 };
 
 export const explanationBlock: OutputBlock = {
