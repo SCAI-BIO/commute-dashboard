@@ -8,7 +8,7 @@ import {
   formatDate,
   formatTimestamp,
   patientDisplayName,
-  splitDiagnosis
+  todayIsoDate
 } from "../lib/patientFormat";
 
 const INPUT_CLASS =
@@ -118,7 +118,7 @@ export function PatientListView({ onOpenPatient }: PatientListViewProps) {
               <tr className="text-left text-xs font-semibold text-slate-500 dark:text-slate-400 border-b border-slate-200/70 dark:border-slate-700/70">
                 <th className="px-6 py-3">Patient</th>
                 <th className="px-6 py-3">Date of birth</th>
-                <th className="px-6 py-3">Diagnosis</th>
+                <th className="px-6 py-3">COVID-19 history</th>
                 <th className="px-6 py-3">Last updated</th>
                 <th className="px-6 py-3 text-right">Actions</th>
               </tr>
@@ -127,7 +127,6 @@ export function PatientListView({ onOpenPatient }: PatientListViewProps) {
               {patients.map((patient) => {
                 const name = patientDisplayName(patient);
                 const age = ageFromDateOfBirth(patient.clinical_data.date_of_birth);
-                const diagnosis = splitDiagnosis(patient.clinical_data.diagnosis);
                 return (
                   <tr
                     key={patient.id}
@@ -151,14 +150,22 @@ export function PatientListView({ onOpenPatient }: PatientListViewProps) {
                       )}
                     </td>
                     <td className="px-6 py-4">
-                      <span className="inline-block rounded-md bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 text-xs font-semibold px-2 py-0.5">
-                        {diagnosis.code}
+                      <span
+                        className={`inline-block rounded-md text-xs font-semibold px-2 py-0.5 ${
+                          patient.clinical_data.had_covid
+                            ? "bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300"
+                            : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"
+                        }`}
+                      >
+                        {patient.clinical_data.had_covid ? "Yes" : "No"}
                       </span>
-                      {diagnosis.description && (
-                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-xs">
-                          {diagnosis.description}
-                        </p>
-                      )}
+                      {patient.clinical_data.had_covid &&
+                        patient.clinical_data.first_covid_date && (
+                          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                            First infection:{" "}
+                            {formatDate(patient.clinical_data.first_covid_date)}
+                          </p>
+                        )}
                     </td>
                     <td className="px-6 py-4 text-slate-700 dark:text-slate-300">
                       {formatTimestamp(patient.updated_at)}
@@ -209,7 +216,8 @@ function CreatePatientPanel({
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [dateOfBirth, setDateOfBirth] = useState("");
-  const [diagnosis, setDiagnosis] = useState("");
+  const [hadCovid, setHadCovid] = useState(false);
+  const [firstCovidDate, setFirstCovidDate] = useState("");
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -217,7 +225,6 @@ function CreatePatientPanel({
     firstName.trim().length > 0 &&
     lastName.trim().length > 0 &&
     dateOfBirth.length > 0 &&
-    diagnosis.trim().length > 0 &&
     !isSaving;
 
   const submit = async (event: FormEvent) => {
@@ -228,7 +235,8 @@ function CreatePatientPanel({
       last_name: lastName.trim(),
       clinical_data: {
         date_of_birth: dateOfBirth,
-        diagnosis: diagnosis.trim(),
+        had_covid: hadCovid,
+        first_covid_date: hadCovid && firstCovidDate ? firstCovidDate : null,
         // Clinical features are derived from routes and edited in the profile.
         clinical_features: {}
       }
@@ -265,12 +273,28 @@ function CreatePatientPanel({
             onChange={(event) => setDateOfBirth(event.target.value)}
           />
         </Field>
-        <Field label="Diagnosis">
-          <input
+        <Field label="COVID-19 history">
+          <select
             className={INPUT_CLASS}
-            value={diagnosis}
-            placeholder="e.g. F33.1"
-            onChange={(event) => setDiagnosis(event.target.value)}
+            value={hadCovid ? "yes" : "no"}
+            onChange={(event) => {
+              const nextHadCovid = event.target.value === "yes";
+              setHadCovid(nextHadCovid);
+              if (!nextHadCovid) setFirstCovidDate("");
+            }}
+          >
+            <option value="no">No</option>
+            <option value="yes">Yes</option>
+          </select>
+        </Field>
+        <Field label="First COVID-19 infection date">
+          <input
+            className={`${INPUT_CLASS} disabled:opacity-50`}
+            type="date"
+            max={todayIsoDate()}
+            value={hadCovid ? firstCovidDate : ""}
+            disabled={!hadCovid}
+            onChange={(event) => setFirstCovidDate(event.target.value)}
           />
         </Field>
       </div>

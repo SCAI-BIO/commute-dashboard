@@ -37,7 +37,8 @@ export type FeatureSchema = {
 /** A patient record from `GET /api/patients`. */
 export type PatientClinicalData = {
   date_of_birth: string; // "YYYY-MM-DD"
-  diagnosis: string;
+  had_covid: boolean;
+  first_covid_date: string | null; // "YYYY-MM-DD"
   clinical_features: Record<string, unknown>;
   genetics: Record<string, unknown>;
   proteomics: Record<string, unknown>;
@@ -58,7 +59,8 @@ export type PatientCreatePayload = {
   last_name: string;
   clinical_data: {
     date_of_birth: string;
-    diagnosis: string;
+    had_covid: boolean;
+    first_covid_date?: string | null;
     clinical_features?: Record<string, unknown>;
     genetics?: Record<string, unknown>;
     proteomics?: Record<string, unknown>;
@@ -70,17 +72,20 @@ export type PatientUpdatePayload = {
   first_name?: string;
   last_name?: string;
   date_of_birth?: string;
-  diagnosis?: string;
+  had_covid?: boolean;
+  first_covid_date?: string | null;
   clinical_features?: Record<string, unknown>;
 };
 
 /** Where one route feature comes from in the canonical patient record. */
 export type PatientInputSource = {
-  kind: "patient_feature" | "derived" | "default" | "provider_resolver";
+  kind: "patient_feature" | "derived" | "default" | "route_default" | "provider_resolver";
   id?: string;
   from?: string;
   transform?: string;
   value?: unknown;
+  /** True when a route default filled an unrecorded patient value. */
+  default_applied?: boolean;
 };
 
 export type MissingPatientInput = {

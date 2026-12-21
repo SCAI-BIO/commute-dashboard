@@ -135,6 +135,20 @@ export const classificationBlock: OutputBlock = {
   }
 };
 
+export const riskDifferenceBlock: OutputBlock = {
+  type: "classification",
+  id: "risk_difference",
+  label: "Estimated NDD risk difference",
+  value: {
+    label: "Increased risk",
+    score: 0.12,
+    risk_with_covid: 0.32,
+    risk_without_covid: 0.2,
+    risk_difference: 0.12,
+    direction: "increased"
+  }
+};
+
 export const shapBlock: OutputBlock = {
   type: "shap",
   id: "shap_values",
@@ -143,6 +157,47 @@ export const shapBlock: OutputBlock = {
     { feature_id: "phq9", feature_label: "PHQ-9", shap_value: 0.3 },
     { feature_id: "dose", feature_label: "Dose", shap_value: -0.2 }
   ]
+};
+
+export const commuteShapBlock: OutputBlock = {
+  type: "shap",
+  id: "shap",
+  label: "Risk-difference feature contributions",
+  value: [
+    {
+      feature_id: "bmi",
+      feature_label: "Body mass index",
+      selected_value: 27.5,
+      selected_value_label: "27.5 kg/m2",
+      shap_with_covid: 0.23,
+      shap_without_covid: 0.05,
+      shap_value: 0.18,
+      abs_shap_value: 0.18,
+      direction: "raises"
+    },
+    {
+      feature_id: "physical_activity_minutes_per_week",
+      feature_label: "Physical activity",
+      selected_value: 150,
+      selected_value_label: "150 minutes/week",
+      shap_with_covid: 0.04,
+      shap_without_covid: 0.11,
+      shap_value: -0.07,
+      abs_shap_value: 0.07,
+      direction: "lowers"
+    }
+  ],
+  metadata: {
+    basis: "risk_difference_contrast",
+    basis_description:
+      "SHAP contribution to the estimated NDD risk difference for each clinical feature: modeled-exposure SHAP minus not-exposed counterfactual SHAP.",
+    basis_note:
+      "These clinical entries explain contributions to the estimated NDD risk difference, not baseline risk alone.",
+    sum_note:
+      "The omitted fixed exposure features account for the remainder of the risk difference. The classification block is the authoritative total.",
+    chart_note:
+      "Bars show each clinical feature's contribution to the estimated NDD risk difference; the omitted fixed exposure features account for the remainder."
+  }
 };
 
 export const explanationBlock: OutputBlock = {
@@ -294,11 +349,11 @@ export const maxPatient: PatientRecord = {
   last_name: "Mustermann",
   clinical_data: {
     date_of_birth: "1985-12-10",
-    diagnosis: "F33.1 — Major depressive disorder, recurrent, moderate",
+    had_covid: true,
+    first_covid_date: "2022-03-14",
     clinical_features: {
       sex_at_birth: 1,
       phq9: 18,
-      months_since_covid: 12,
       bmi: 27.5
     },
     genetics: {},
@@ -316,6 +371,8 @@ export const erikaPatient: PatientRecord = {
   clinical_data: {
     ...maxPatient.clinical_data,
     date_of_birth: "1990-04-02",
+    had_covid: false,
+    first_covid_date: null,
     clinical_features: { sex_at_birth: 0, phq9: 9 }
   },
   updated_at: "2026-01-03T10:00:00Z"

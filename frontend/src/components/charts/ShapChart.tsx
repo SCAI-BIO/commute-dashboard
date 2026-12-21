@@ -78,7 +78,20 @@ function partition(entries: ShapEntry[]): { clinical: ShapRow[]; medication: Sha
  * decrease it. Works with any object carrying a label and a numeric
  * contribution, so new routes do not need frontend changes.
  */
-export function ShapChart({ shapValues }: { shapValues: ShapEntry[] }) {
+export function ShapChart({
+  shapValues,
+  showSectionLabels = true,
+  showNote = true,
+  note
+}: {
+  shapValues: ShapEntry[];
+  /** Hide the internal group labels when the caller already supplies a section. */
+  showSectionLabels?: boolean;
+  /** Hide the generic note when the caller supplies its own explanation. */
+  showNote?: boolean;
+  /** Override the generic contribution note with route-specific semantics. */
+  note?: string;
+}) {
   const entries = Array.isArray(shapValues) ? shapValues : [];
   if (entries.length === 0) {
     return <p className="text-sm text-slate-500 dark:text-slate-400">No feature contributions were returned.</p>;
@@ -91,20 +104,22 @@ export function ShapChart({ shapValues }: { shapValues: ShapEntry[] }) {
     <div className="space-y-5">
       {clinical.length > 0 && (
         <div>
-          <SectionLabel>Clinical Factors</SectionLabel>
+          {showSectionLabels && <SectionLabel>Clinical Factors</SectionLabel>}
           <ShapRows rows={clinical} maxAbs={maxAbs} />
         </div>
       )}
       {medication.length > 0 && (
         <div>
-          <SectionLabel>Medication &amp; Bio-Markers</SectionLabel>
+          {showSectionLabels && <SectionLabel>Medication &amp; Bio-Markers</SectionLabel>}
           <ShapRows rows={medication} maxAbs={maxAbs} />
         </div>
       )}
-      <p className="text-[11px] text-slate-400 dark:text-slate-500 leading-relaxed text-center pt-1">
-        Contribution values indicate how strongly each declared factor moves the prediction. Bars to
-        the left decrease the outcome, while bars to the right increase it.
-      </p>
+      {showNote && (
+        <p className="text-[11px] text-slate-400 dark:text-slate-500 leading-relaxed text-center pt-1">
+          {note ??
+            "Contribution values indicate how strongly each declared factor moves the prediction. Bars to the left decrease the outcome, while bars to the right increase it."}
+        </p>
+      )}
     </div>
   );
 }

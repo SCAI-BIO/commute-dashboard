@@ -30,13 +30,13 @@ const aliasRoute: PredictionRoute = {
       widget: "select"
     },
     {
-      id: "months",
-      label: "Months since COVID",
+      id: "sleep",
+      label: "Sleep duration",
       dtype: "numeric",
-      default: 0,
-      min: 0,
-      max: 36,
-      step: 1,
+      default: 7,
+      min: 3,
+      max: 12,
+      step: 0.1,
       widget: "number"
     }
   ],
@@ -52,7 +52,7 @@ describe("derivePatientFeatureFields", () => {
         inputs: makeRouteInputs("alias-route", maxPatient.id, {}, {
           sources: {
             sex: { kind: "patient_feature", id: "sex_at_birth" },
-            months: { kind: "patient_feature", id: "months_since_covid" }
+            sleep: { kind: "patient_feature", id: "sleep_hours" }
           }
         })
       },
@@ -79,7 +79,7 @@ describe("derivePatientFeatureFields", () => {
 
     expect(fields.map((field) => field.canonicalId)).toEqual([
       "sex_at_birth",
-      "months_since_covid",
+      "sleep_hours",
       "phq9",
       "adherence",
       "dose",
@@ -108,13 +108,13 @@ describe("derivePatientFeatureFields", () => {
           widget: "select"
         },
         {
-          id: "months_since_covid",
-          label: "Months since COVID",
+          id: "sleep_hours",
+          label: "Sleep duration",
           dtype: "numeric",
-          default: 0,
-          min: 0,
-          max: 48,
-          step: 2,
+          default: 7,
+          min: 3,
+          max: 14,
+          step: 0.2,
           widget: "number"
         }
       ],
@@ -127,7 +127,7 @@ describe("derivePatientFeatureFields", () => {
         inputs: makeRouteInputs("alias-route", maxPatient.id, {}, {
           sources: {
             sex: { kind: "patient_feature", id: "sex_at_birth" },
-            months: { kind: "patient_feature", id: "months_since_covid" }
+            sleep: { kind: "patient_feature", id: "sleep_hours" }
           }
         })
       },
@@ -136,7 +136,7 @@ describe("derivePatientFeatureFields", () => {
         inputs: makeRouteInputs("broad-route", maxPatient.id, {}, {
           sources: {
             sex_at_birth: { kind: "patient_feature", id: "sex_at_birth" },
-            months_since_covid: { kind: "patient_feature", id: "months_since_covid" }
+            sleep_hours: { kind: "patient_feature", id: "sleep_hours" }
           }
         })
       }
@@ -147,9 +147,9 @@ describe("derivePatientFeatureFields", () => {
     expect(sex.options?.map((option) => option.value)).toEqual([0, 1, 2]);
     expect(sex.routeIds).toEqual(["alias-route", "broad-route"]);
 
-    const months = fields.find((field) => field.canonicalId === "months_since_covid")!;
-    expect(months.max).toBe(48);
-    expect(months.step).toBe(1);
+    const sleep = fields.find((field) => field.canonicalId === "sleep_hours")!;
+    expect(sleep.max).toBe(14);
+    expect(sleep.step).toBe(0.1);
   });
 
   it("skips demographic, derived, default, and provider-resolver sources", () => {

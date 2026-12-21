@@ -1,7 +1,17 @@
 from dataclasses import dataclass
 from typing import Any, Literal
 
-FeatureCategory = Literal["clinical", "medications", "adherence"]
+# The legacy loaders keep using the first three categories. Route-scoped
+# feature sets may also use the patient-centric COMMUTE categories below.
+FeatureCategory = Literal[
+    "clinical",
+    "medications",
+    "adherence",
+    "demographics",
+    "covid",
+    "comorbidities",
+    "lifestyle",
+]
 FeatureDataType = Literal["numeric", "categorical"]
 
 

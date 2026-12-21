@@ -65,6 +65,8 @@ describe("PatientListView", () => {
 
     const row = screen.getByRole("row", { name: /Max Mustermann/ });
     expect(within(row).getByText(/1985/)).toBeInTheDocument();
+    expect(within(row).getByText("Yes")).toBeInTheDocument();
+    expect(within(row).getByText(/First infection/)).toBeInTheDocument();
     fireEvent.click(within(row).getByRole("button", { name: "Open profile" }));
 
     expect(selectPatient).toHaveBeenCalledWith(maxPatient.id);
@@ -109,7 +111,10 @@ describe("PatientListView", () => {
     fireEvent.change(screen.getByLabelText("First name"), { target: { value: " New " } });
     fireEvent.change(screen.getByLabelText("Last name"), { target: { value: "Patient" } });
     fireEvent.change(screen.getByLabelText("Date of birth"), { target: { value: "1980-01-02" } });
-    fireEvent.change(screen.getByLabelText("Diagnosis"), { target: { value: "F33.1" } });
+    fireEvent.change(screen.getByLabelText("COVID-19 history"), { target: { value: "yes" } });
+    fireEvent.change(screen.getByLabelText("First COVID-19 infection date"), {
+      target: { value: "2022-03-14" }
+    });
     fireEvent.click(screen.getByRole("button", { name: "Create patient" }));
 
     await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
@@ -118,7 +123,8 @@ describe("PatientListView", () => {
       last_name: "Patient",
       clinical_data: {
         date_of_birth: "1980-01-02",
-        diagnosis: "F33.1",
+        had_covid: true,
+        first_covid_date: "2022-03-14",
         clinical_features: {}
       }
     });
@@ -130,5 +136,6 @@ describe("PatientListView", () => {
     renderList();
     fireEvent.click(screen.getByRole("button", { name: "Add New Patient" }));
     expect(screen.getByRole("button", { name: "Create patient" })).toBeDisabled();
+    expect(screen.getByLabelText("First COVID-19 infection date")).toBeDisabled();
   });
 });

@@ -18,11 +18,14 @@ test.describe("authentication", () => {
 
     await expect(page).toHaveURL(/\/patients$/);
     await expect(page.getByRole("heading", { name: "Patients" })).toBeVisible();
+
+    const routeNav = page.getByRole("navigation", { name: "Prediction routes" });
     await expect(
-      page.getByRole("navigation", { name: "Prediction routes" }).getByRole("button", {
-        name: "Treatment resistance (demo)"
-      })
+      routeNav.getByRole("button", { name: "NDD risk difference (demo)" })
     ).toBeVisible();
+    await expect(
+      routeNav.getByRole("button", { name: "Treatment resistance (demo)" })
+    ).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Calculate" })).toHaveCount(0);
   });
 });

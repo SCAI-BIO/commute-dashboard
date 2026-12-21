@@ -2,12 +2,34 @@
   "legacy_route_id": "treatment-resistance-demo",
   "routes": [
     {
+      "id": "commute-ndd-demo",
+      "label": "NDD risk difference (demo)",
+      "description": "Synthetic in-process demonstration of an estimated NDD risk difference under a fixed, modeled COVID-19 exposure assumption. The exposure is not patient-reported severity. Model-derived; not a validated COMMUTE model or a causal estimate.",
+      "enabled": true,
+      "discoverable": true,
+      "default": true,
+      "provider": "commute_ndd",
+      "config": {
+        "feature_set": "commute_ndd",
+        "n_samples": 800,
+        "n_estimators": 100,
+        "random_state": 42,
+        "contamination": 0.05
+      },
+      "patient_inputs": {},
+      "patient_input_defaults": true,
+      "rate_limits": {
+        "predict": "30/minute",
+        "explain": "10/minute; 100/day"
+      }
+    },
+    {
       "id": "treatment-resistance-demo",
       "label": "Treatment resistance (demo)",
       "description": "Synthetic treatment-resistance classifier preserving the current demo behavior.",
       "enabled": true,
-      "discoverable": true,
-      "default": true,
+      "discoverable": false,
+      "default": false,
       "provider": "inprocess_demo",
       "config": {},
       "patient_inputs": {

@@ -2,7 +2,7 @@ from datetime import date, datetime
 from typing import Any
 from uuid import uuid4
 
-from sqlalchemy import Date, DateTime, ForeignKey, JSON, String
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, JSON, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from ..persistence.database import Base
@@ -38,7 +38,8 @@ class PatientClinicalData(Base):
         primary_key=True,
     )
     date_of_birth: Mapped[date] = mapped_column(Date)
-    diagnosis: Mapped[str] = mapped_column(String)
+    had_covid: Mapped[bool] = mapped_column(Boolean, default=False)
+    first_covid_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     clinical_features: Mapped[dict[str, Any]] = mapped_column(JSON)
     genetics: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
     proteomics: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
