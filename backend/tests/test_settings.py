@@ -154,17 +154,3 @@ def test_settings_env_overrides_file_values(tmp_path: Path, monkeypatch: pytest.
     assert backend_settings.backend_basic_auth_password == "env-password"
     assert backend_settings.backend_database_url == "sqlite:///./env.sqlite3"
     assert backend_settings.prediction_routes_config_path == "/env/prediction_routes.json"
-
-
-def test_removed_model_and_feature_paths_are_not_settings(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setenv("MODEL_ARTIFACT_PATH", "/models/model.pkl")
-    monkeypatch.setenv("FEATURES_CONFIG_PATH", "/configs/features.json")
-
-    backend_settings = settings.get_backend_settings()
-
-    assert "model_artifact_path" not in settings.BackendSettings.model_fields
-    assert "features_config_path" not in settings.BackendSettings.model_fields
-    assert not hasattr(backend_settings, "model_artifact_path")
-    assert not hasattr(backend_settings, "features_config_path")

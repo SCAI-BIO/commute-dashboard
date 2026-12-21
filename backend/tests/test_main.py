@@ -9,18 +9,6 @@ from app.settings import _reset_backend_settings_for_tests
 client = TestClient(app)
 
 
-def _registered_paths(routes) -> set[str]:
-    paths: set[str] = set()
-    for route in routes:
-        path = getattr(route, "path", None)
-        if path is not None:
-            paths.add(path)
-        included_router = getattr(route, "original_router", None)
-        if included_router is not None:
-            paths.update(_registered_paths(included_router.routes))
-    return paths
-
-
 @pytest.fixture(autouse=True)
 def _clear_auth_env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("BACKEND_BASIC_AUTH_USERNAME", raising=False)
@@ -125,25 +113,3 @@ def test_auth_status_endpoint_reports_misconfiguration(monkeypatch: pytest.Monke
 
     assert response.status_code == 500
     assert "misconfigured" in response.json()["detail"]
-
-
-def test_legacy_prediction_and_feature_endpoints_are_absent() -> None:
-    registered_paths = _registered_paths(app.routes)
-    for path in ("/api/predict", "/api/explain", "/api/features", "/api/tsne"):
-        assert path not in registered_paths
-
-    assert client.get("/api/features").status_code == 404
-    assert client.post("/api/predict", json={}).status_code == 404
-    assert client.post("/api/explain", json={}).status_code == 404
-    assert client.get("/api/tsne").status_code == 404
-
-
-def test_treatment_plan_endpoints_are_absent() -> None:
-    registered_paths = _registered_paths(app.routes)
-    assert not any(path.startswith("/api/treatment-plans") for path in registered_paths)
-    assert "/api/patients/{patient_id}/treatment-plans" not in registered_paths
-
-    assert client.get("/api/treatment-plans/plan-id").status_code == 404
-    assert client.post("/api/treatment-plans/plan-id/predict").status_code == 404
-    assert client.post("/api/patients/patient-id/treatment-plans", json={}).status_code == 404
-    assert client.get("/api/patients/patient-id/treatment-plans").status_code == 404

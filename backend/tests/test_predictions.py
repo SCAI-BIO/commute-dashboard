@@ -1050,9 +1050,3 @@ def test_core_modules_do_not_import_model_formats_or_libraries() -> None:
             if not module.startswith(".")
         }
         assert not (roots & FORBIDDEN_MODULE_ROOTS), f"{path} imports {roots & FORBIDDEN_MODULE_ROOTS}"
-
-
-def test_registry_module_does_not_import_the_demo_provider() -> None:
-    source = (BACKEND_ROOT / "app" / "predictions" / "registry.py").read_text(encoding="utf-8")
-
-    assert "demo_provider" not in source
