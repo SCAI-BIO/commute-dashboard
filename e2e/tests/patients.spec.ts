@@ -8,6 +8,9 @@ test.describe("patients", () => {
 
     await expect(page.getByRole("heading", { name: "Patients" })).toBeVisible();
     await expect(page.getByRole("row", { name: /Max Mustermann/ })).toBeVisible();
+    await expect(page.getByRole("row", { name: /Max Mustermann/ })).toContainText(
+      /First infection/
+    );
     await expect(page.getByRole("row", { name: /Erika Mustermann/ })).toBeVisible();
 
     await page
@@ -26,6 +29,10 @@ test.describe("patients", () => {
     await expect(page.getByLabel(/Body mass index/)).toBeVisible();
     await expect(page.getByLabel(/Sex at birth/)).toBeVisible();
     await expect(page.getByLabel("COVID-19 history")).toHaveValue("yes");
+    await expect(page.getByLabel("First COVID-19 infection date")).toHaveValue(
+      "2022-03-14"
+    );
+    await expect(page.getByLabel("First COVID-19 infection date")).toBeEnabled();
     await expect(page.getByLabel("Diagnosis")).toHaveCount(0);
     await expect(page.getByLabel(/COVID-19 exposure/i)).toHaveCount(0);
     await expect(page.getByText(/treatment plan/i)).toHaveCount(0);

@@ -7,7 +7,8 @@ import {
   ageFromDateOfBirth,
   formatDate,
   formatTimestamp,
-  patientDisplayName
+  patientDisplayName,
+  todayIsoDate
 } from "../lib/patientFormat";
 
 const INPUT_CLASS =
@@ -158,6 +159,13 @@ export function PatientListView({ onOpenPatient }: PatientListViewProps) {
                       >
                         {patient.clinical_data.had_covid ? "Yes" : "No"}
                       </span>
+                      {patient.clinical_data.had_covid &&
+                        patient.clinical_data.first_covid_date && (
+                          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                            First infection:{" "}
+                            {formatDate(patient.clinical_data.first_covid_date)}
+                          </p>
+                        )}
                     </td>
                     <td className="px-6 py-4 text-slate-700 dark:text-slate-300">
                       {formatTimestamp(patient.updated_at)}
@@ -209,6 +217,7 @@ function CreatePatientPanel({
   const [lastName, setLastName] = useState("");
   const [dateOfBirth, setDateOfBirth] = useState("");
   const [hadCovid, setHadCovid] = useState(false);
+  const [firstCovidDate, setFirstCovidDate] = useState("");
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -227,6 +236,7 @@ function CreatePatientPanel({
       clinical_data: {
         date_of_birth: dateOfBirth,
         had_covid: hadCovid,
+        first_covid_date: hadCovid && firstCovidDate ? firstCovidDate : null,
         // Clinical features are derived from routes and edited in the profile.
         clinical_features: {}
       }
@@ -267,11 +277,25 @@ function CreatePatientPanel({
           <select
             className={INPUT_CLASS}
             value={hadCovid ? "yes" : "no"}
-            onChange={(event) => setHadCovid(event.target.value === "yes")}
+            onChange={(event) => {
+              const nextHadCovid = event.target.value === "yes";
+              setHadCovid(nextHadCovid);
+              if (!nextHadCovid) setFirstCovidDate("");
+            }}
           >
             <option value="no">No</option>
             <option value="yes">Yes</option>
           </select>
+        </Field>
+        <Field label="First COVID-19 infection date">
+          <input
+            className={`${INPUT_CLASS} disabled:opacity-50`}
+            type="date"
+            max={todayIsoDate()}
+            value={hadCovid ? firstCovidDate : ""}
+            disabled={!hadCovid}
+            onChange={(event) => setFirstCovidDate(event.target.value)}
+          />
         </Field>
       </div>
       {error && (

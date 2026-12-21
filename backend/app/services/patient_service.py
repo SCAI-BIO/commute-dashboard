@@ -37,6 +37,17 @@ def validate_patient_age(date_of_birth: date) -> None:
         )
 
 
+def validate_covid_history(had_covid: bool, first_covid_date: date | None) -> None:
+    if not had_covid:
+        if first_covid_date is not None:
+            raise InvalidPatientDataError(
+                "first_covid_date must be empty when had_covid is false."
+            )
+        return
+    if first_covid_date is not None and first_covid_date > date.today():
+        raise InvalidPatientDataError("first_covid_date cannot be in the future.")
+
+
 class PatientService:
     def __init__(self, repository: PatientRepository):
         self._repository = repository
@@ -44,6 +55,7 @@ class PatientService:
     def create_patient(self, clinician_id: str, payload: PatientCreate) -> Patient:
         clinical_data = payload.clinical_data
         validate_patient_age(clinical_data.date_of_birth)
+        validate_covid_history(clinical_data.had_covid, clinical_data.first_covid_date)
         try:
             clinical_features = validate_patient_feature_values(
                 clinical_data.clinical_features,
@@ -87,8 +99,29 @@ class PatientService:
             except InvalidPatientDataError as exc:
                 raise InvalidPatientFeatureUpdateError(str(exc)) from exc
             clinical_updates["date_of_birth"] = payload.date_of_birth
+        had_covid = (
+            payload.had_covid
+            if payload.had_covid is not None
+            else bool(patient.clinical_data.had_covid)
+        )
+        date_supplied = "first_covid_date" in payload.model_fields_set
+        first_covid_date = (
+            payload.first_covid_date
+            if date_supplied
+            else patient.clinical_data.first_covid_date
+        )
+        if payload.had_covid is False and not date_supplied:
+            first_covid_date = None
+        try:
+            validate_covid_history(had_covid, first_covid_date)
+        except InvalidPatientDataError as exc:
+            raise InvalidPatientFeatureUpdateError(str(exc)) from exc
         if payload.had_covid is not None:
             clinical_updates["had_covid"] = payload.had_covid
+        if date_supplied:
+            clinical_updates["first_covid_date"] = payload.first_covid_date
+        elif payload.had_covid is False:
+            clinical_updates["first_covid_date"] = None
         if payload.clinical_features is not None:
             try:
                 validated = validate_patient_feature_values(payload.clinical_features)

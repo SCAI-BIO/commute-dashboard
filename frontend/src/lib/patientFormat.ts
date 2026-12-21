@@ -19,6 +19,14 @@ export function formatDate(iso: string): string {
   return date ? dateFormat.format(date) : iso;
 }
 
+/** Local calendar date as "YYYY-MM-DD", suitable for a date input `max`. */
+export function todayIsoDate(): string {
+  const today = new Date();
+  const month = String(today.getMonth() + 1).padStart(2, "0");
+  const day = String(today.getDate()).padStart(2, "0");
+  return `${today.getFullYear()}-${month}-${day}`;
+}
+
 export function ageFromDateOfBirth(iso: string): number | null {
   const dob = parseIsoDate(iso);
   if (!dob) return null;

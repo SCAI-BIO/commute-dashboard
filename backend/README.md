@@ -143,7 +143,7 @@ At startup, the backend idempotently creates two demo patients for the configure
 This development-stage schema does not include migrations. `create_all` does not
 alter existing tables, so recreate a local or named-volume `db.sqlite3` if it was
 created before a patient-schema change (for example the migration from
-`diagnosis` to the `had_covid` boolean).
+`diagnosis` to `had_covid` plus the later optional `first_covid_date` column).
 
 ## Model Configuration
 
@@ -582,9 +582,9 @@ optional `widget`/`unit`/`help` presentation hints.
 - `clinical_feature` - stored in `clinical_data.clinical_features` (for example
   `phq9`, `bmi`).
 - `demographic` - stored in its own patient column (`date_of_birth`). The patient
-  record also has a `had_covid` boolean for COVID-19 history; it is a
-  patient-record attribute and is not a route input, so it is not part of the
-  route-input feature catalog.
+  record also has a `had_covid` boolean and an optional `first_covid_date` for
+  COVID-19 history; both are patient-record attributes and are not route inputs,
+  so they are not part of the route-input feature catalog.
 - `derived` - computed on demand and never stored (`age` from `date_of_birth`).
   Sending `age` in a patient update is rejected; it is not duplicated as a
   stored feature.
@@ -600,13 +600,14 @@ treatment-plan endpoints or persistence.
 ### Patient updates
 
 `PATCH /api/patients/{patient_id}` updates names, the required demographics, the
-patient-level COVID-19 history flag, and canonical clinical features:
+patient-level COVID-19 history fields, and canonical clinical features:
 
 ```json
 {
   "last_name": "Byron",
   "date_of_birth": "1985-12-10",
   "had_covid": true,
+  "first_covid_date": "2022-03-14",
   "clinical_features": {
     "bmi": 27.5
   }
@@ -618,6 +619,12 @@ merged into the stored canonical values. Unknown ids, wrong types, out-of-range
 numbers, invalid categorical options, derived values, and demographic ids inside
 `clinical_features` return HTTP 400. Patient create keeps its existing behavior
 and status codes, including legacy clinical defaults.
+
+`first_covid_date` is optional when `had_covid` is true and is validated as a
+past-or-today date. A future date is rejected. When `had_covid` is false, the
+date must be empty; a non-empty date is rejected, and setting `had_covid` false
+clears any stored date. These are patient-record fields only and do not alter the
+COMMUTE route's fixed modeled exposure or counterfactual.
 
 ### Patient route inputs and mapping
 
@@ -826,9 +833,10 @@ not accepted: sending either returns HTTP 400 as an unknown feature.
 catalog through the patient-input bridge (identity matching, with `age` derived
 from `date_of_birth`). `patient_input_defaults: true` fills any unrecorded
 feature from this route catalog's default, so the profile defaults produce a
-valid prediction without editing every field. The patient-level `had_covid`
-field is shown in the profile and list but is not a route input and does not
-gate the counterfactual. It never reads a treatment plan.
+valid prediction without editing every field. The patient-level `had_covid` and
+`first_covid_date` fields are shown in the profile and list but are not route
+inputs and do not gate or parameterize the counterfactual. It never reads a
+treatment plan.
 
 ### Outputs
 

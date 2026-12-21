@@ -13,7 +13,8 @@ import {
 import {
   ageFromDateOfBirth,
   formatDate,
-  patientDisplayName
+  patientDisplayName,
+  todayIsoDate
 } from "../lib/patientFormat";
 
 const INPUT_CLASS =
@@ -67,6 +68,7 @@ export function PatientProfileView({
   const [lastName, setLastName] = useState("");
   const [dateOfBirth, setDateOfBirth] = useState("");
   const [hadCovid, setHadCovid] = useState(false);
+  const [firstCovidDate, setFirstCovidDate] = useState("");
   const [clinicalDrafts, setClinicalDrafts] = useState<Record<string, number>>({});
   const [isSaving, setIsSaving] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -87,6 +89,7 @@ export function PatientProfileView({
     setLastName(patient.last_name);
     setDateOfBirth(patient.clinical_data.date_of_birth);
     setHadCovid(patient.clinical_data.had_covid);
+    setFirstCovidDate(patient.clinical_data.first_covid_date ?? "");
     setClinicalDrafts({});
   }, [patient?.id, patient?.updated_at]);
 
@@ -145,7 +148,8 @@ export function PatientProfileView({
     firstName !== patient.first_name ||
     lastName !== patient.last_name ||
     dateOfBirth !== patient.clinical_data.date_of_birth ||
-    hadCovid !== patient.clinical_data.had_covid;
+    hadCovid !== patient.clinical_data.had_covid ||
+    firstCovidDate !== (patient.clinical_data.first_covid_date ?? "");
   const defaultedFieldCount = Object.keys(defaultedClinicalValues).length;
   const editedFieldCount = Object.keys(clinicalDrafts).length;
   const clinicalChanged = editedFieldCount > 0 || defaultedFieldCount > 0;
@@ -162,7 +166,8 @@ export function PatientProfileView({
       first_name: firstName.trim(),
       last_name: lastName.trim(),
       date_of_birth: dateOfBirth,
-      had_covid: hadCovid
+      had_covid: hadCovid,
+      first_covid_date: hadCovid && firstCovidDate ? firstCovidDate : null
     };
     if (clinicalChanged) {
       payload.clinical_features = {
@@ -240,6 +245,10 @@ export function PatientProfileView({
             {formatDate(patient.clinical_data.date_of_birth)}
             {age !== null && ` (${age})`} · COVID-19 history:{" "}
             {patient.clinical_data.had_covid ? "Yes" : "No"}
+            {patient.clinical_data.had_covid &&
+              patient.clinical_data.first_covid_date && (
+                <> · First infection: {formatDate(patient.clinical_data.first_covid_date)}</>
+              )}
           </p>
         </div>
         <button
@@ -274,11 +283,25 @@ export function PatientProfileView({
               <select
                 className={INPUT_CLASS}
                 value={hadCovid ? "yes" : "no"}
-                onChange={(event) => setHadCovid(event.target.value === "yes")}
+                onChange={(event) => {
+                  const nextHadCovid = event.target.value === "yes";
+                  setHadCovid(nextHadCovid);
+                  if (!nextHadCovid) setFirstCovidDate("");
+                }}
               >
                 <option value="no">No</option>
                 <option value="yes">Yes</option>
               </select>
+            </Field>
+            <Field label="First COVID-19 infection date">
+              <input
+                className={`${INPUT_CLASS} disabled:opacity-50`}
+                type="date"
+                max={todayIsoDate()}
+                value={hadCovid ? firstCovidDate : ""}
+                disabled={!hadCovid}
+                onChange={(event) => setFirstCovidDate(event.target.value)}
+              />
             </Field>
             {sexField && renderEditableFeature(sexField)}
           </div>

@@ -39,6 +39,7 @@ class PatientClinicalData(Base):
     )
     date_of_birth: Mapped[date] = mapped_column(Date)
     had_covid: Mapped[bool] = mapped_column(Boolean, default=False)
+    first_covid_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     clinical_features: Mapped[dict[str, Any]] = mapped_column(JSON)
     genetics: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
     proteomics: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)

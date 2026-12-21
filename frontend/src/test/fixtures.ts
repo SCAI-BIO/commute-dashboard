@@ -341,6 +341,7 @@ export const maxPatient: PatientRecord = {
   clinical_data: {
     date_of_birth: "1985-12-10",
     had_covid: true,
+    first_covid_date: "2022-03-14",
     clinical_features: {
       sex_at_birth: 1,
       phq9: 18,
@@ -362,6 +363,7 @@ export const erikaPatient: PatientRecord = {
     ...maxPatient.clinical_data,
     date_of_birth: "1990-04-02",
     had_covid: false,
+    first_covid_date: null,
     clinical_features: { sex_at_birth: 0, phq9: 9 }
   },
   updated_at: "2026-01-03T10:00:00Z"

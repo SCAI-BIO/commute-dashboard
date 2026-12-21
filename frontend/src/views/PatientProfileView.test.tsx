@@ -98,6 +98,9 @@ describe("PatientProfileView", () => {
     expect(screen.getByLabelText("Last name")).toHaveValue("Mustermann");
     expect(screen.getByLabelText("Date of birth")).toHaveValue("1985-12-10");
     expect(screen.getByLabelText("COVID-19 history")).toHaveValue("yes");
+    expect(screen.getByLabelText("First COVID-19 infection date")).toHaveValue(
+      "2022-03-14"
+    );
     expect(screen.queryByLabelText("Diagnosis")).not.toBeInTheDocument();
 
     expect(await screen.findByLabelText(/PHQ-9/)).toBeInTheDocument();
@@ -109,6 +112,39 @@ describe("PatientProfileView", () => {
 
     expect(screen.queryByText(/treatment plan/i)).not.toBeInTheDocument();
     expect(fetchMock.mock.calls.every((call) => !String(call[0]).includes("treatment-plans"))).toBe(true);
+  });
+
+  it("disables and clears the first infection date when COVID-19 history is no", async () => {
+    installResolverFetch();
+    const update = vi.fn(async () => ({
+      ...maxPatient,
+      clinical_data: {
+        ...maxPatient.clinical_data,
+        had_covid: false,
+        first_covid_date: null
+      }
+    }));
+    renderProfile(patientApi({ update }));
+
+    const firstCovidDate = screen.getByLabelText("First COVID-19 infection date");
+    expect(firstCovidDate).toBeEnabled();
+    expect(firstCovidDate).toHaveValue("2022-03-14");
+
+    fireEvent.change(screen.getByLabelText("COVID-19 history"), {
+      target: { value: "no" }
+    });
+    expect(firstCovidDate).toBeDisabled();
+    expect(firstCovidDate).toHaveValue("");
+
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(update).toHaveBeenCalledTimes(1));
+    expect(update).toHaveBeenCalledWith(
+      maxPatient.id,
+      expect.objectContaining({
+        had_covid: false,
+        first_covid_date: null
+      })
+    );
   });
 
   it("moves biological sex into demographics and removes the diagnosis field", async () => {
@@ -168,6 +204,7 @@ describe("PatientProfileView", () => {
       last_name: "Mustermann",
       date_of_birth: "1985-12-10",
       had_covid: true,
+      first_covid_date: "2022-03-14",
       clinical_features: { adherence: 75, dose: 100, group: 0, phq9: 20 }
     });
     expect(await screen.findByText("Patient saved.")).toBeInTheDocument();
@@ -190,6 +227,7 @@ describe("PatientProfileView", () => {
       last_name: "Mustermann",
       date_of_birth: "1985-12-10",
       had_covid: true,
+      first_covid_date: "2022-03-14",
       clinical_features: { adherence: 75, dose: 100, group: 0 }
     });
   });

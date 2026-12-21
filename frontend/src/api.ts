@@ -38,6 +38,7 @@ export type FeatureSchema = {
 export type PatientClinicalData = {
   date_of_birth: string; // "YYYY-MM-DD"
   had_covid: boolean;
+  first_covid_date: string | null; // "YYYY-MM-DD"
   clinical_features: Record<string, unknown>;
   genetics: Record<string, unknown>;
   proteomics: Record<string, unknown>;
@@ -59,6 +60,7 @@ export type PatientCreatePayload = {
   clinical_data: {
     date_of_birth: string;
     had_covid: boolean;
+    first_covid_date?: string | null;
     clinical_features?: Record<string, unknown>;
     genetics?: Record<string, unknown>;
     proteomics?: Record<string, unknown>;
@@ -71,6 +73,7 @@ export type PatientUpdatePayload = {
   last_name?: string;
   date_of_birth?: string;
   had_covid?: boolean;
+  first_covid_date?: string | null;
   clinical_features?: Record<string, unknown>;
 };
 

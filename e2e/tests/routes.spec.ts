@@ -44,6 +44,7 @@ test.describe("patient-centric result routes", () => {
     await expect(resolvedInputs.getByText(/Body mass index/)).toBeVisible();
     // Exposure is a fixed modeled counterfactual, not a patient input.
     await expect(resolvedInputs.getByText(/COVID-19 exposure/i)).toHaveCount(0);
+    await expect(resolvedInputs.getByText(/First COVID-19 infection date/)).toHaveCount(0);
     // This route has no treatment-plan inputs and no per-route form fallback.
     await expect(resolvedInputs.getByText(/Sertraline dose/)).toHaveCount(0);
     await expect(page.getByRole("slider")).toHaveCount(0);

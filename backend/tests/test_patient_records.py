@@ -1,5 +1,5 @@
 from collections.abc import Iterator
-from datetime import date
+from datetime import date, timedelta
 
 from fastapi.testclient import TestClient
 import pytest
@@ -38,6 +38,7 @@ def _patient_payload(sex_at_birth: int = 2) -> dict:
         "clinical_data": {
             "date_of_birth": "1985-12-10",
             "had_covid": True,
+            "first_covid_date": "2022-03-14",
             "clinical_features": {
                 "sex_at_birth": sex_at_birth,
                 "phq9": 18,
@@ -98,6 +99,7 @@ def test_patient_aggregate_crud_and_config_defaults(client: TestClient) -> None:
 
     assert created["clinician_id"] == "clinician"
     assert created["clinical_data"]["had_covid"] is True
+    assert created["clinical_data"]["first_covid_date"] == "2022-03-14"
     assert created["clinical_data"]["clinical_features"]["sex_at_birth"] == 2
     assert created["clinical_data"]["genetics"] == {
         "available": True,
@@ -123,6 +125,74 @@ def test_patient_aggregate_crud_and_config_defaults(client: TestClient) -> None:
     assert update_response.status_code == 200
     assert update_response.json()["last_name"] == "Byron"
     assert update_response.json()["clinical_data"]["had_covid"] is False
+    assert update_response.json()["clinical_data"]["first_covid_date"] is None
+
+
+def test_validates_first_covid_date_against_history_and_today(client: TestClient) -> None:
+    optional_date = _patient_payload()
+    optional_date["clinical_data"].pop("first_covid_date")
+    response = client.post("/api/patients", json=optional_date, auth=_auth())
+    assert response.status_code == 201
+    assert response.json()["clinical_data"]["first_covid_date"] is None
+
+    without_covid = _patient_payload()
+    without_covid["clinical_data"]["had_covid"] = False
+    without_covid["clinical_data"]["first_covid_date"] = "2022-03-14"
+    response = client.post("/api/patients", json=without_covid, auth=_auth())
+    assert response.status_code == 422
+    assert "must be empty when had_covid is false" in response.json()["detail"]
+
+    future = _patient_payload()
+    future["clinical_data"]["first_covid_date"] = (
+        date.today() + timedelta(days=1)
+    ).isoformat()
+    response = client.post("/api/patients", json=future, auth=_auth())
+    assert response.status_code == 422
+    assert "cannot be in the future" in response.json()["detail"]
+
+    patient = _create_patient(client)
+    response = client.patch(
+        f"/api/patients/{patient['id']}",
+        json={"had_covid": False, "first_covid_date": "2022-03-14"},
+        auth=_auth(),
+    )
+    assert response.status_code == 400
+    assert "must be empty when had_covid is false" in response.json()["detail"]
+
+    response = client.patch(
+        f"/api/patients/{patient['id']}",
+        json={
+            "had_covid": True,
+            "first_covid_date": (date.today() + timedelta(days=1)).isoformat(),
+        },
+        auth=_auth(),
+    )
+    assert response.status_code == 400
+    assert "cannot be in the future" in response.json()["detail"]
+
+    response = client.patch(
+        f"/api/patients/{patient['id']}",
+        json={"had_covid": False},
+        auth=_auth(),
+    )
+    assert response.status_code == 200
+    assert response.json()["clinical_data"]["first_covid_date"] is None
+
+    response = client.patch(
+        f"/api/patients/{patient['id']}",
+        json={"first_covid_date": "2021-01-01"},
+        auth=_auth(),
+    )
+    assert response.status_code == 400
+    assert "must be empty when had_covid is false" in response.json()["detail"]
+
+    response = client.patch(
+        f"/api/patients/{patient['id']}",
+        json={"had_covid": True, "first_covid_date": "2021-01-01"},
+        auth=_auth(),
+    )
+    assert response.status_code == 200
+    assert response.json()["clinical_data"]["first_covid_date"] == "2021-01-01"
 
 
 def test_rejects_unknown_and_out_of_range_features(client: TestClient) -> None:
@@ -159,6 +229,7 @@ def test_startup_seeds_max_mustermann_with_three_treatment_plans_once(client: Te
     assert patient_response.json()["first_name"] == "Max"
     assert patient_response.json()["last_name"] == "Mustermann"
     assert patient_response.json()["clinical_data"]["had_covid"] is True
+    assert patient_response.json()["clinical_data"]["first_covid_date"] == "2022-03-14"
     genetics = patient_response.json()["clinical_data"]["genetics"]
     assert genetics["available"] is True
     assert genetics["genes"]["CYP2C19"] == {"allele1": "*1", "allele2": "*2"}
@@ -180,6 +251,7 @@ def test_startup_seeds_second_demo_patient_with_distinct_genetics_and_plans(clie
     body = response.json()
     assert (body["first_name"], body["last_name"]) == ("Erika", "Mustermann")
     assert body["clinical_data"]["had_covid"] is False
+    assert body["clinical_data"]["first_covid_date"] is None
     genetics = body["clinical_data"]["genetics"]
     assert genetics["genes"]["CYP2C19"] == {"allele1": "*2", "allele2": "*2"}
     assert genetics["genes"]["CYP2D6"] == {"allele1": "*1", "allele2": "*4"}

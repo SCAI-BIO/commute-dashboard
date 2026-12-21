@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field
 class ClinicalDataCreate(BaseModel):
     date_of_birth: date
     had_covid: bool = False
+    first_covid_date: date | None = None
     clinical_features: dict[str, Any] = Field(default_factory=dict)
     genetics: dict[str, Any] = Field(default_factory=dict)
     proteomics: dict[str, Any] = Field(default_factory=dict)
@@ -17,6 +18,7 @@ class ClinicalDataRead(BaseModel):
 
     date_of_birth: date
     had_covid: bool
+    first_covid_date: date | None
     clinical_features: dict[str, Any]
     genetics: dict[str, Any]
     proteomics: dict[str, Any]
@@ -35,6 +37,7 @@ class PatientUpdate(BaseModel):
     last_name: str | None = Field(default=None, min_length=1)
     date_of_birth: date | None = None
     had_covid: bool | None = None
+    first_covid_date: date | None = None
     # Partial merge into the patient's canonical clinical feature values.
     clinical_features: dict[str, Any] | None = None
 
