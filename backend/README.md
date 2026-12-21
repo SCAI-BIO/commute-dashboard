@@ -730,7 +730,7 @@ used.
       "features": [ … ],
       "outputs": [
         { "type": "classification", "id": "risk_difference", "label": "Estimated NDD risk difference", "required": true },
-        { "type": "shap", "id": "shap", "label": "Counterfactual baseline feature contributions", "required": true },
+        { "type": "shap", "id": "shap", "label": "Risk-difference feature contributions", "required": true },
         { "type": "anomaly", "id": "anomaly", "label": "Anomaly flag (yes/no)", "required": true },
         { "type": "text_explanation", "id": "explanation", "label": "Explanation", "required": false }
       ],
@@ -776,9 +776,12 @@ instead of it through the same configuration mechanism.
 - The model can compute SHAP for both the modeled-exposure and not-exposed rows
   with one explainer/background; their per-feature difference sums to the risk
   difference within the documented tolerance (`1e-4`). The public feature
-  contribution output deliberately uses only the not-exposed/counterfactual
-  SHAP basis, so the displayed chart explains baseline risk rather than the
-  risk-difference contrast.
+  contribution output uses the per-feature contrast
+  (`shap_with_covid - shap_without_covid`) for the clinical features, so the
+  displayed chart explains contributions to the estimated risk difference. The
+  two fixed exposure features are omitted from the chart because they are not
+  patient-settable; they account for the remainder of the risk difference, and
+  the classification block is the authoritative total.
 - The route config accepts `feature_set` (`commute_ndd`), `n_samples`,
   `n_estimators`, `random_state`, and `contamination`. Tests and deployments can
   inject smaller sizes without code changes.
@@ -846,22 +849,27 @@ treatment plan.
 - `classification` (`id: risk_difference`) contains at least `score`, `label`,
   `risk_with_covid`, `risk_without_covid`, `risk_difference`, and `direction`.
   Its metadata and value also describe the counterfactual and thresholds.
-- `shap` (`id: shap`, label `Counterfactual baseline feature contributions`)
-  contains only the 14 patient-facing clinical features. Each entry has the
-  counterfactual/baseline `selected_value`, its formatted label, the
-  counterfactual `shap_value`, `abs_shap_value`, and `direction`, sorted by
-  absolute contribution. The two exposure columns are excluded entirely and
-  are listed in metadata `excluded_features`; they are not chart entries or
-  independent predictors. Metadata declares the counterfactual basis and states
-  that these values explain the counterfactual/baseline risk, not the risk
-  difference or the modeled-exposure risk. They no longer reconcile the risk
-  difference; use the classification block for that contrast.
+- `shap` (`id: shap`, label `Risk-difference feature contributions`) contains
+  only the 14 patient-facing clinical features. Each entry has the patient's
+  `selected_value`, its formatted label, the per-feature SHAP contrast
+  (`shap_with_covid - shap_without_covid`) as `shap_value`, plus the two
+  component values, `abs_shap_value`, and `direction`, sorted by absolute
+  contribution to the estimated NDD risk difference. `direction=raises` means
+  the feature increases that difference; `direction=lowers` means it decreases
+  it. The two exposure columns
+  are excluded entirely and are listed in metadata `excluded_features`; they
+  are not chart entries or independent predictors. Metadata declares the
+  risk-difference contrast basis and states that the omitted fixed exposure
+  features account for the remainder of the risk difference. The classification
+  block remains the authoritative total; the displayed clinical entries do not
+  reconcile it by themselves.
 - `anomaly` (`id: anomaly`) is a boolean yes/no value with metadata naming the
   detector, contamination, and the explicit yes/no answer.
 - `text_explanation` (`id: explanation`) is returned only by `/explain`. The
-  NDD prompt is grounded in the risk difference and the counterfactual/baseline
-  feature contributions, omits treatment-resistance/depression framing, invents
-  no PMIDs or clinical claims, and states that the output is model-derived, a
+  NDD prompt is grounded in the risk difference and the risk-difference feature
+  contributions, states that the omitted fixed exposure features account for
+  the remainder, omits treatment-resistance/depression framing, invents no
+  PMIDs or clinical claims, and states that the output is model-derived, a
   demo, and not medical advice.
   `/predict` still works when the LLM is unavailable; `/explain` returns the
   existing clear 502 error. The existing explain daily cap still applies.

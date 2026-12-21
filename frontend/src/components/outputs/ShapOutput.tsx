@@ -12,9 +12,10 @@ function metadataText(block: OutputBlock, key: string): string | null {
 /**
  * `shap` output: an array of per-feature contribution entries.
  *
- * The COMMUTE route supplies counterfactual/baseline SHAP values and excludes
- * the fixed exposure features. Its metadata describes that basis so the chart
- * is not confused with the risk difference or the factual exposed risk.
+ * The COMMUTE route supplies per-feature risk-difference SHAP contrasts and
+ * excludes the fixed exposure features. Its metadata describes that basis so
+ * the chart is not confused with baseline risk alone or the factual exposed
+ * risk. The classification block remains the authoritative risk difference.
  */
 export function ShapOutput({ block }: { block: OutputBlock }) {
   if (!Array.isArray(block.value)) {
@@ -30,6 +31,7 @@ export function ShapOutput({ block }: { block: OutputBlock }) {
   const basisDescription = metadataText(block, "basis_description");
   const basisNote = metadataText(block, "basis_note");
   const sumNote = metadataText(block, "sum_note");
+  const chartNote = metadataText(block, "chart_note");
   const basisText = [basisDescription, basisNote, sumNote].filter(Boolean).join(" ");
   const hasBasisText = basisText.length > 0;
 
@@ -41,7 +43,7 @@ export function ShapOutput({ block }: { block: OutputBlock }) {
         </p>
       )}
       <div className={hasBasisText ? "mt-5" : undefined}>
-        <ShapChart shapValues={entries} />
+        <ShapChart shapValues={entries} note={chartNote ?? undefined} />
       </div>
     </Card>
   );

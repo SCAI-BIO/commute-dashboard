@@ -405,6 +405,7 @@ def test_predict_returns_classification_shap_and_anomaly_without_explanation() -
 
     shap_block = outputs["shap"]
     shap_entries = shap_block["value"]
+    assert shap_block["label"] == "Risk-difference feature contributions"
     assert len(shap_entries) == len(ROUTE_FEATURE_IDS)
     assert {entry["feature_id"] for entry in shap_entries} == set(ROUTE_FEATURE_IDS)
     assert "covid_infection_severity" not in {
@@ -417,30 +418,58 @@ def test_predict_returns_classification_shap_and_anomaly_without_explanation() -
         [entry["abs_shap_value"] for entry in shap_entries],
         reverse=True,
     )
-    assert shap_block["metadata"]["basis"] == "counterfactual"
-    assert "not the risk difference" in shap_block["metadata"]["basis_note"]
-    assert "do not reconcile the risk difference" in shap_block["metadata"]["sum_note"]
+    assert shap_block["metadata"]["basis"] == "risk_difference_contrast"
+    assert "estimated NDD risk difference" in shap_block["metadata"]["basis_description"]
+    assert "not baseline risk alone" in shap_block["metadata"]["basis_note"]
+    assert "omitted fixed exposure features account for the remainder" in (
+        shap_block["metadata"]["sum_note"]
+    )
+    assert "authoritative total" in shap_block["metadata"]["sum_note"]
+    assert "increases the estimated risk difference" in (
+        shap_block["metadata"]["direction_note"]
+    )
     assert set(shap_block["metadata"]["excluded_features"]) == {
         "covid_infection_severity",
         "months_since_covid",
     }
     assert all("shap_difference" not in entry for entry in shap_entries)
-    assert all("shap_with_covid" not in entry for entry in shap_entries)
     assert all("is_counterfactual_contrast" not in entry for entry in shap_entries)
 
-    baseline_model = get_commute_ndd_model()
-    baseline_profile = baseline_model.modeled_covid_profile(TYPICAL_PROFILE)
-    baseline_counterfactual = baseline_model.counterfactual_features(baseline_profile)
-    baseline_shap = baseline_model.get_shap_values(baseline_counterfactual)
-    expected_shap = {
-        feature_id: float(baseline_shap[index])
-        for index, feature_id in enumerate(baseline_model.feature_cols)
+    model = get_commute_ndd_model()
+    modeled_profile = model.modeled_covid_profile(TYPICAL_PROFILE)
+    counterfactual = model.counterfactual_features(modeled_profile)
+    shap_with_covid = model.get_shap_values(modeled_profile)
+    shap_without_covid = model.get_shap_values(counterfactual)
+    expected_contrast = {
+        feature_id: float(shap_with_covid[index]) - float(shap_without_covid[index])
+        for index, feature_id in enumerate(model.feature_cols)
+        if feature_id in ROUTE_FEATURE_IDS
+    }
+    expected_with_covid = {
+        feature_id: float(shap_with_covid[index])
+        for index, feature_id in enumerate(model.feature_cols)
+        if feature_id in ROUTE_FEATURE_IDS
+    }
+    expected_without_covid = {
+        feature_id: float(shap_without_covid[index])
+        for index, feature_id in enumerate(model.feature_cols)
         if feature_id in ROUTE_FEATURE_IDS
     }
     for entry in shap_entries:
+        feature_id = entry["feature_id"]
         assert entry["shap_value"] == pytest.approx(
-            expected_shap[entry["feature_id"]], abs=1e-6
+            expected_contrast[feature_id], abs=1e-6
         )
+        assert entry["shap_with_covid"] == pytest.approx(
+            expected_with_covid[feature_id], abs=1e-6
+        )
+        assert entry["shap_without_covid"] == pytest.approx(
+            expected_without_covid[feature_id], abs=1e-6
+        )
+    assert any(
+        abs(entry["shap_value"] - expected_without_covid[entry["feature_id"]]) > 1e-9
+        for entry in shap_entries
+    )
 
     anomaly = outputs["anomaly"]
     assert isinstance(anomaly["value"], bool)

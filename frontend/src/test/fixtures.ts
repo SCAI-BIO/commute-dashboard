@@ -162,15 +162,17 @@ export const shapBlock: OutputBlock = {
 export const commuteShapBlock: OutputBlock = {
   type: "shap",
   id: "shap",
-  label: "Counterfactual baseline feature contributions",
+  label: "Risk-difference feature contributions",
   value: [
     {
       feature_id: "bmi",
       feature_label: "Body mass index",
       selected_value: 27.5,
       selected_value_label: "27.5 kg/m2",
-      shap_value: 0.05,
-      abs_shap_value: 0.05,
+      shap_with_covid: 0.23,
+      shap_without_covid: 0.05,
+      shap_value: 0.18,
+      abs_shap_value: 0.18,
       direction: "raises"
     },
     {
@@ -178,19 +180,23 @@ export const commuteShapBlock: OutputBlock = {
       feature_label: "Physical activity",
       selected_value: 150,
       selected_value_label: "150 minutes/week",
-      shap_value: -0.02,
-      abs_shap_value: 0.02,
+      shap_with_covid: 0.04,
+      shap_without_covid: 0.11,
+      shap_value: -0.07,
+      abs_shap_value: 0.07,
       direction: "lowers"
     }
   ],
   metadata: {
-    basis: "counterfactual",
+    basis: "risk_difference_contrast",
     basis_description:
-      "SHAP contributions for the not-exposed counterfactual profile.",
+      "SHAP contribution to the estimated NDD risk difference for each clinical feature: modeled-exposure SHAP minus not-exposed counterfactual SHAP.",
     basis_note:
-      "These contributions explain the counterfactual/baseline risk, not the risk difference or the modeled-exposure risk.",
+      "These clinical entries explain contributions to the estimated NDD risk difference, not baseline risk alone.",
     sum_note:
-      "These SHAP values do not reconcile the risk difference; use the classification output for that contrast."
+      "The omitted fixed exposure features account for the remainder of the risk difference. The classification block is the authoritative total.",
+    chart_note:
+      "Bars show each clinical feature's contribution to the estimated NDD risk difference; the omitted fixed exposure features account for the remainder."
   }
 };
 

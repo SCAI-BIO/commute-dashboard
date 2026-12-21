@@ -221,7 +221,7 @@ class CommuteNddRoute:
                         OutputDescriptor(
                             type="shap",
                             id="shap",
-                            label="Counterfactual baseline feature contributions",
+                            label="Risk-difference feature contributions",
                         ),
                         OutputDescriptor(
                             type="anomaly",
@@ -283,8 +283,13 @@ class CommuteNddRoute:
         risk_difference = risk_with_covid - risk_without_covid
         label, direction = self._classify(risk_difference)
 
+        shap_with_covid = model.get_shap_values(profile)
         shap_without_covid = model.get_shap_values(counterfactual)
-        shap_entries = self._shap_entries(counterfactual, shap_without_covid)
+        shap_entries = self._shap_entries(
+            profile,
+            shap_with_covid,
+            shap_without_covid,
+        )
         is_anomaly = model.is_anomaly(profile)
 
         blocks = [
@@ -325,26 +330,41 @@ class CommuteNddRoute:
             OutputBlock(
                 type="shap",
                 id="shap",
-                label="Counterfactual baseline feature contributions",
+                label="Risk-difference feature contributions",
                 value=shap_entries,
                 metadata={
-                    "basis": "counterfactual",
+                    "basis": "risk_difference_contrast",
                     "basis_description": (
-                        "SHAP contributions for the not-exposed counterfactual "
-                        "profile (covid_infection_severity=0, "
-                        "months_since_covid=0)."
+                        "SHAP contribution to the estimated NDD risk difference "
+                        "for each clinical feature: modeled-exposure SHAP minus "
+                        "not-exposed counterfactual SHAP."
                     ),
                     "basis_note": (
-                        "These contributions explain the counterfactual/baseline "
-                        "risk, not the risk difference or the modeled-exposure "
-                        "risk."
+                        "These clinical entries explain contributions to the "
+                        "estimated NDD risk difference, not baseline risk alone."
                     ),
                     "sum_note": (
-                        "These SHAP values do not reconcile the risk difference; "
-                        "the classification block reports the modeled-exposure "
-                        "versus baseline contrast."
+                        "The omitted fixed exposure features account for the "
+                        "remainder of the risk difference. The classification "
+                        "block is the authoritative total; the displayed clinical "
+                        "entries do not reconcile it by themselves."
                     ),
                     "excluded_features": list(COVID_FEATURE_IDS),
+                    "excluded_note": (
+                        "covid_infection_severity and months_since_covid are "
+                        "fixed modeling assumptions, not patient-settable inputs, "
+                        "so they are not chart entries."
+                    ),
+                    "chart_note": (
+                        "Bars show each clinical feature's contribution to the "
+                        "estimated NDD risk difference; the omitted fixed exposure "
+                        "features account for the remainder."
+                    ),
+                    "direction_note": (
+                        "direction=raises means the feature increases the "
+                        "estimated risk difference; direction=lowers means it "
+                        "decreases it."
+                    ),
                     "sorted_by": "abs_shap_value",
                 },
             ),
@@ -365,7 +385,7 @@ class CommuteNddRoute:
         if include_explanation:
             try:
                 explanation = llm_summary_service.generate_commute_ndd_summary(
-                    values=counterfactual,
+                    values=profile,
                     features=self._features,
                     risk_with_covid=risk_with_covid,
                     risk_without_covid=risk_without_covid,
@@ -396,7 +416,8 @@ class CommuteNddRoute:
 
     def _shap_entries(
         self,
-        counterfactual: dict[str, Any],
+        profile: dict[str, Any],
+        shap_with_covid: Any,
         shap_without_covid: Any,
     ) -> list[dict[str, Any]]:
         entries: list[dict[str, Any]] = []
@@ -404,20 +425,24 @@ class CommuteNddRoute:
             if feature_id in COVID_FEATURE_IDS:
                 continue
             feature = self._feature_by_id[feature_id]
-            value = float(shap_without_covid[index])
+            with_covid = float(shap_with_covid[index])
+            without_covid = float(shap_without_covid[index])
+            difference = with_covid - without_covid
             entries.append(
                 {
                     "feature_id": feature_id,
                     "feature_label": feature.label,
                     "category": feature.category,
-                    "selected_value": counterfactual[feature_id],
+                    "selected_value": profile[feature_id],
                     "selected_value_label": llm_summary_service.format_commute_feature_value(
-                        feature, counterfactual[feature_id]
+                        feature, profile[feature_id]
                     ),
-                    "shap_value": _round(value),
-                    "abs_shap_value": _round(abs(value)),
+                    "shap_with_covid": _round(with_covid),
+                    "shap_without_covid": _round(without_covid),
+                    "shap_value": _round(difference),
+                    "abs_shap_value": _round(abs(difference)),
                     "direction": (
-                        "raises" if value > 0 else "lowers" if value < 0 else "neutral"
+                        "raises" if difference > 0 else "lowers" if difference < 0 else "neutral"
                     ),
                 }
             )

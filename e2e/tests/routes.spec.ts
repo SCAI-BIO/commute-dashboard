@@ -56,10 +56,12 @@ test.describe("patient-centric result routes", () => {
     await expect(page.getByText("Not exposed (baseline)")).toBeVisible();
     await expect(page.getByText("With modeled COVID-19 exposure")).toBeVisible();
     await expect(
-      page.getByText("Counterfactual baseline feature contributions")
+      page.getByText("Risk-difference feature contributions")
     ).toBeVisible();
-    await expect(page.getByText(/counterfactual\/baseline risk/i)).toBeVisible();
-    await expect(page.getByText(/do not reconcile the risk difference/i)).toBeVisible();
+    await expect(page.getByText(/not baseline risk alone/i)).toBeVisible();
+    await expect(
+      page.getByText(/bars show each clinical feature's contribution/i)
+    ).toBeVisible();
     await expect(page.getByText("Modeled COVID-19 exposure severity")).toHaveCount(0);
     await expect(
       page.getByText("Modeled months since COVID-19 exposure")

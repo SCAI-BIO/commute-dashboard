@@ -67,16 +67,20 @@ describe("output renderers", () => {
     expect(screen.getByText("-0.20")).toBeInTheDocument();
   });
 
-  it("renders counterfactual baseline contributions and excludes exposure features", () => {
+  it("renders risk-difference contributions and excludes exposure features", () => {
     renderBlock(commuteShapBlock);
 
     expect(
-      screen.getByText("Counterfactual baseline feature contributions")
+      screen.getByText("Risk-difference feature contributions")
     ).toBeInTheDocument();
-    expect(screen.getByText(/counterfactual\/baseline risk/i)).toBeInTheDocument();
-    expect(screen.getByText(/do not reconcile the risk difference/i)).toBeInTheDocument();
+    expect(screen.getByText(/not baseline risk alone/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/bars show each clinical feature's contribution/i)
+    ).toBeInTheDocument();
     expect(screen.getByText("Body mass index")).toBeInTheDocument();
     expect(screen.getByText("Physical activity")).toBeInTheDocument();
+    expect(screen.getByText("+0.18")).toBeInTheDocument();
+    expect(screen.getByText("-0.07")).toBeInTheDocument();
     expect(
       screen.queryByText("Modeled COVID-19 exposure severity")
     ).not.toBeInTheDocument();

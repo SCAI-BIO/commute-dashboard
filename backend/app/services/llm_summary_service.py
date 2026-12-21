@@ -207,7 +207,7 @@ def _commute_influential_features(
                 if feature is not None
                 else values.get(feature_id)
             ),
-            "shap_value": round(contribution, 6),
+            "risk_difference_contribution": round(contribution, 6),
         }
         if contribution > 0 and len(raising) < MAX_COMMUTE_INFLUENTIAL_FEATURES:
             bucket = raising
@@ -237,7 +237,7 @@ def build_commute_ndd_llm_prompt(
         "task": (
             "Explain, in plain language, the model-derived NDD risk difference "
             "for this synthetic demo using only the supplied values, "
-            "counterfactual feature contributions, and risk-difference "
+            "risk-difference feature contributions, and risk-difference "
             "definition."
         ),
         "demo_model": True,
@@ -257,22 +257,27 @@ def build_commute_ndd_llm_prompt(
         "risk_label": label,
         "anomaly_flag": bool(is_anomaly),
         "feature_contributions_basis": (
-            "counterfactual/baseline profile (not exposed; "
-            "covid_infection_severity=0, months_since_covid=0)"
+            "risk-difference contrast: modeled-exposure SHAP minus "
+            "not-exposed counterfactual SHAP for each clinical feature; "
+            "positive values raise the estimated risk difference and "
+            "negative values lower it"
         ),
         "feature_contributions_note": (
-            "Feature contributions explain the counterfactual/baseline risk, "
-            "not the risk difference or the modeled-exposure risk. COVID-19 "
-            "severity and months since COVID are excluded from the contribution "
-            "chart."
+            "Feature contributions explain the estimated NDD risk difference, "
+            "not baseline risk alone. The omitted fixed exposure features "
+            "account for the remainder of the risk difference: COVID-19 "
+            "severity and months since COVID are fixed modeling assumptions, "
+            "not patient-settable inputs. The classification block is the "
+            "authoritative total."
         ),
         "features_raising_risk": influential["raising"],
         "features_lowering_risk": influential["lowering"],
         "rules": [
             "Use plain language and keep the explanation to 2-4 short sentences.",
             "Only mention features and values supplied in this payload.",
-            "Use features_raising_risk and features_lowering_risk to explain the counterfactual/baseline risk, not the risk difference.",
-            "Do not present feature contributions as contributions to the risk difference.",
+            "Use features_raising_risk and features_lowering_risk to explain contributions to the estimated NDD risk difference.",
+            "Do not present feature contributions as baseline-risk-only contributions.",
+            "Do not claim the listed clinical features alone reconcile the total risk difference; the omitted fixed exposure features account for the remainder, and the classification block is the authoritative total.",
             "Do not include COVID-19 severity or months since COVID in the feature contributions; they are fixed modeling assumptions and are not patient-settable inputs.",
             "The COVID-19 exposure is a fixed modeling assumption for this demo, not patient-reported severity.",
             "State that this is a synthetic demonstration model, not a validated COMMUTE model.",

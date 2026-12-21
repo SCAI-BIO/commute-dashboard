@@ -74,21 +74,29 @@ def test_commute_ndd_prompt_is_grounded_and_forbids_clinical_claims() -> None:
     assert payload["risk_difference"] == 0.2
     assert payload["features_raising_risk"][0]["feature_id"] == "bmi"
     assert payload["features_raising_risk"][0]["selected_value"] == "29.5 kg/m2"
-    assert payload["features_raising_risk"][0]["shap_value"] == 0.01
+    assert payload["features_raising_risk"][0]["risk_difference_contribution"] == 0.01
     assert payload["features_lowering_risk"][0]["feature_id"] == (
         "physical_activity_minutes_per_week"
     )
     assert "counterfactual_contrast" not in payload
-    assert "counterfactual/baseline" in payload["feature_contributions_basis"]
-    assert "not the risk difference" in payload["feature_contributions_note"]
-    assert "excluded from the contribution chart" in payload["feature_contributions_note"]
+    assert "risk-difference contrast" in payload["feature_contributions_basis"]
+    assert "modeled-exposure SHAP minus" in payload["feature_contributions_basis"]
+    assert "estimated NDD risk difference" in payload["feature_contributions_note"]
+    assert "not baseline risk alone" in payload["feature_contributions_note"]
+    assert "omitted fixed exposure features account for the remainder" in (
+        payload["feature_contributions_note"]
+    )
+    assert "authoritative total" in payload["feature_contributions_note"]
+    assert "not patient-settable inputs" in payload["feature_contributions_note"]
     assert "fixed modeled COVID-19 exposure" in payload["counterfactual_definition"]
     assert "not patient-reported severity" in payload["counterfactual_definition"]
     assert "PMID" not in json.dumps(payload["features_raising_risk"])
     rules = " ".join(payload["rules"]).lower()
     assert "not a validated commute model" in rules
     assert "not a validated causal estimate" in rules
-    assert "not the risk difference" in rules
+    assert "contributions to the estimated ndd risk difference" in rules
+    assert "do not present feature contributions as baseline-risk-only" in rules
+    assert "do not claim the listed clinical features alone reconcile" in rules
     assert "do not include covid-19 severity" in rules
     assert "do not invent pmids" in rules
     assert "do not mention treatment resistance" in rules

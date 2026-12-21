@@ -81,13 +81,16 @@ function partition(entries: ShapEntry[]): { clinical: ShapRow[]; medication: Sha
 export function ShapChart({
   shapValues,
   showSectionLabels = true,
-  showNote = true
+  showNote = true,
+  note
 }: {
   shapValues: ShapEntry[];
   /** Hide the internal group labels when the caller already supplies a section. */
   showSectionLabels?: boolean;
   /** Hide the generic note when the caller supplies its own explanation. */
   showNote?: boolean;
+  /** Override the generic contribution note with route-specific semantics. */
+  note?: string;
 }) {
   const entries = Array.isArray(shapValues) ? shapValues : [];
   if (entries.length === 0) {
@@ -113,8 +116,8 @@ export function ShapChart({
       )}
       {showNote && (
         <p className="text-[11px] text-slate-400 dark:text-slate-500 leading-relaxed text-center pt-1">
-          Contribution values indicate how strongly each declared factor moves the prediction. Bars to
-          the left decrease the outcome, while bars to the right increase it.
+          {note ??
+            "Contribution values indicate how strongly each declared factor moves the prediction. Bars to the left decrease the outcome, while bars to the right increase it."}
         </p>
       )}
     </div>
