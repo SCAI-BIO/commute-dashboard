@@ -1,2 +1,2 @@
-"""Backend service modules for auth, feature validation, and predictions."""
+"""Backend service modules for patients, genetics, LLM summaries, and predictions."""
 

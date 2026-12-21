@@ -10,7 +10,7 @@ the validated COMMUTE WP3 models.
 
 - FastAPI application entry point
 - Health check endpoint
-- Patient and treatment-plan persistence endpoints
+- Patient persistence and CRUD endpoints
 - pytest test coverage
 - uv-based dependency management
 - Docker image for production-like runs
@@ -60,9 +60,7 @@ docker run \
 
 The backend exposes a small JSON API. Discovery and the standardized prediction
 endpoints expose the synthetic COMMUTE NDD risk-difference demo as the default
-route. The legacy treatment-resistance demo remains available through the
-legacy `/api/features`, `/api/predict`, `/api/explain`, and `/api/tsne`
-endpoints, but is hidden from discovery.
+and only route.
 
 Public endpoints:
 
@@ -73,22 +71,13 @@ Public endpoints:
 
 Protected endpoints (require Basic Auth when configured):
 
-- `GET /api/features`
 - `POST /api/patients`
 - `GET /api/patients`
 - `GET /api/patients/{patient_id}`
 - `PATCH /api/patients/{patient_id}`
 - `GET /api/patients/{patient_id}/routes/{route_id}/inputs`
+- `PATCH /api/patients/{patient_id}/genetics`
 - `DELETE /api/patients/{patient_id}`
-- `POST /api/patients/{patient_id}/treatment-plans`
-- `GET /api/patients/{patient_id}/treatment-plans`
-- `GET /api/treatment-plans/{treatment_plan_id}`
-- `PATCH /api/treatment-plans/{treatment_plan_id}`
-- `DELETE /api/treatment-plans/{treatment_plan_id}`
-- `POST /api/treatment-plans/{treatment_plan_id}/predict`
-- `POST /api/predict`
-- `POST /api/explain`
-- `GET /api/tsne`
 - `GET /api/prediction-routes`
 - `POST /api/prediction-routes/{route_id}/predict`
 - `POST /api/prediction-routes/{route_id}/explain`
@@ -117,9 +106,8 @@ log_level = "INFO"
 backend_cors_origins = ["http://localhost:3000"]
 backend_basic_auth_username = "dashboard-user"
 backend_basic_auth_password = "change-me"
-model_artifact_path = "/models/model.pkl"
-features_config_path = "/configs/features.json"
 prediction_routes_config_path = "/configs/prediction_routes.json"
+genetics_config_path = "/configs/genetics.json"
 backend_database_url = "sqlite:///./db.sqlite3"
 ```
 
@@ -127,18 +115,17 @@ backend_database_url = "sqlite:///./db.sqlite3"
 
 - `BACKEND_DATABASE_URL` (optional SQLAlchemy database URL)
 
-The default is `sqlite:///./db.sqlite3`, which creates a local SQLite file in the backend working directory. Docker Compose uses `sqlite:////data/db.sqlite3` with a named volume so patient and treatment-plan data persist across container restarts.
+The default is `sqlite:///./db.sqlite3`, which creates a local SQLite file in the backend working directory. Docker Compose uses `sqlite:////data/db.sqlite3` with a named volume so patient data persists across container restarts.
 
-Plain SQLAlchemy 2.0 maps three entities:
+Plain SQLAlchemy 2.0 maps two entities:
 
 - `Patient` and its one-to-one `PatientClinicalData`
-- `TreatmentPlan`, including medication and adherence values
 
-Configured clinical, medication, and adherence values are stored as JSON objects and validated against the feature configuration. Patient updates can change the patient's name, date of birth, had_covid flag, and canonical clinical features; `PATCH /api/patients/{id}/genetics` updates the genetics object. Age is derived from date of birth when a persisted treatment plan is submitted for prediction. The current version stores only the latest assessment and treatment-plan state.
+Configured clinical values are stored as JSON objects and validated against the canonical patient feature catalog. Patient updates can change the patient's name, date of birth, had_covid flag, and canonical clinical features; `PATCH /api/patients/{id}/genetics` updates the genetics object. Age is derived from date of birth when a patient's route inputs are resolved.
 
-The current version supports one clinician. When Basic Auth is enabled, the configured username is stored as `clinician_id`; when auth is disabled for local development, records use `default-clinician`. Patient deletion cascades through clinical data and treatment plans.
+The current version supports one clinician. When Basic Auth is enabled, the configured username is stored as `clinician_id`; when auth is disabled for local development, records use `default-clinician`. Patient deletion cascades through clinical data.
 
-At startup, the backend idempotently creates two demo patients for the configured clinician, each with three treatment plans: `Max Mustermann` (CYP2C19 `*1/*2`, CYP2D6 `*1/*1`) and `Erika Mustermann` (CYP2C19 `*2/*2`, a poor metabolizer that yields a reduced-dose sertraline recommendation; CYP2D6 `*1/*4`). Demo genetics are derived from the active genetics configuration, and existing valid demo genetics are preserved across restarts. Stable IDs prevent duplicate demo records.
+At startup, the backend idempotently creates two demo patients for the configured clinician: `Max Mustermann` (CYP2C19 `*1/*2`, CYP2D6 `*1/*1`) and `Erika Mustermann` (CYP2C19 `*2/*2`, a poor metabolizer that yields a reduced-dose sertraline recommendation; CYP2D6 `*1/*4`). Demo genetics are derived from the active genetics configuration, and existing valid demo genetics are preserved across restarts. Demo clinical features are validated and seeded through the canonical patient feature catalog. Stable IDs prevent duplicate demo records.
 
 This development-stage schema does not include migrations. `create_all` does not
 alter existing tables, so recreate a local or named-volume `db.sqlite3` if it was
@@ -147,7 +134,6 @@ created before a patient-schema change (for example the migration from
 
 ## Model Configuration
 
-- `MODEL_ARTIFACT_PATH` (optional path to a pickled model artifact on disk)
 - `BACKEND_MODELS_DIR` (optional directory with model components; defaults to the
   package-adjacent `backend/models` in a source checkout and `/app/models` in the image)
 - `LLM_PROVIDER_URL` (optional LLM endpoint URL; defaults to Blablador at `https://api.blablador.fz-juelich.de/v1`)
@@ -173,12 +159,11 @@ matters more than long reasoning: on the demo prompt `alias-fast` answered in
 about 2-4 s, `alias-large` (Qwen3.8-Flash-Next) took about 12 s, and
 `alias-qwen38-quick` up to 47 s while the shared GPU pool was busy. `alias-fast`
 also has the most generous chat rate limit (60 requests/minute for external
-keys). All output stayed grounded in the supplied PMIDs.
+keys). All output stayed grounded in the supplied payload.
 
-If `MODEL_ARTIFACT_PATH` is not set, the backend uses the existing synthetic model.
-You can also set it in `BACKEND_CONFIG_FILE`. This setting is consumed by the
-existing model loader wrapped by the demo provider; the provider registry core
-does not depend on it.
+Model artifacts are resolved by providers from `BACKEND_MODELS_DIR` and are never
+loaded through a global model path. The provider registry core does not depend on
+a specific model format.
 
 The deployed release version is configured with `APP_VERSION`. Release Docker
 builds set it from the GitHub release tag; local runs use `development` when it
@@ -233,15 +218,6 @@ Pickle artifacts execute arbitrary code when loaded: treat them as trusted opera
 input, and never let API request data select artifact paths. The frontend image is
 unchanged and never contains model artifacts.
 
-## Feature Configuration
-
-- `FEATURES_CONFIG_PATH` (optional path to a grouped JSON feature file)
-
-If `FEATURES_CONFIG_PATH` is not set, the backend uses the built-in feature definitions from `app/defaults/feature_definitions.json`.
-You can also set it in `BACKEND_CONFIG_FILE`.
-
-The configuration contains `clinical`, `medications`, `adherence`, and an explicit `model_feature_order`. Each feature uses `dtype` to distinguish numeric and categorical values. The merged feature API remains available to the frontend, while `feature_groups` exposes the domain grouping. The default `sex_at_birth` feature supports Male, Female, and Other; synthetic data uses a 49%/49%/2% distribution.
-
 ## Prediction Routes and Providers
 
 Prediction routes are supplied by code-level **providers**. Config selects a
@@ -261,7 +237,6 @@ descriptors fail application startup with an actionable error.
 
 ```json
 {
-  "legacy_route_id": "treatment-resistance-demo",
   "routes": [
     {
       "id": "commute-ndd-demo",
@@ -281,61 +256,36 @@ descriptors fail application startup with an actionable error.
       "patient_inputs": {},
       "patient_input_defaults": true,
       "rate_limits": { "predict": "30/minute", "explain": "10/minute; 100/day" }
-    },
-    {
-      "id": "treatment-resistance-demo",
-      "label": "Treatment resistance (demo)",
-      "description": "Synthetic treatment-resistance classifier.",
-      "enabled": true,
-      "discoverable": false,
-      "default": false,
-      "provider": "inprocess_demo",
-      "config": {},
-      "patient_inputs": {
-        "sertraline_mg": { "kind": "default", "value": 100 },
-        "quetiapine_mg": { "kind": "default", "value": 0 },
-        "lithium_mg": { "kind": "default", "value": 0 },
-        "adherence_pct": { "kind": "default", "value": 80 },
-        "early_improvement": { "kind": "default", "value": 0 },
-        "side_effects": { "kind": "default", "value": 1 }
-      },
-      "rate_limits": { "predict": "30/minute", "explain": "10/minute; 100/day" }
     }
   ]
 }
 ```
 
 The COMMUTE route is the configured demo default because it sets
-`default: true` and appears first; the registry does not hard-code a route id.
-It declares patient inputs so it is usable from the patient-centric frontend:
-an empty `patient_inputs` object opts in and uses identity matching against the
-canonical patient catalog (`age` is derived from `date_of_birth`).
+`default: true`; the registry does not hard-code a route id. It declares patient
+inputs so it is usable from the patient-centric frontend: an empty
+`patient_inputs` object opts in and uses identity matching against the canonical
+patient catalog (`age` is derived from `date_of_birth`).
 `patient_input_defaults: true` lets a route use each feature's declared default
 when the patient has no stored value, so the defaults shown in the profile are
 acceptable without editing every field. The fallback keeps the original source
 metadata and adds `default_applied: true` and the applied `value` in
-`inputs.sources`; it is never written to the patient record. The legacy route
-keeps its existing mapping and remains buildable and predictable through
-`legacy_route_id`, but `discoverable: false` hides it from
-`GET /api/prediction-routes`. Its medication/adherence features use explicit
-`default` sources because the canonical patient catalog deliberately excludes
-treatment-plan fields.
+`inputs.sources`; it is never written to the patient record.
 
 Rules:
 
 - At most one route may set `default: true`; it must be enabled and discoverable.
   If no route is marked, the first enabled, discoverable route is the default.
 - `discoverable: false` keeps a route buildable and predictable but hides it from
-  discovery (used for legacy adapters).
+  discovery.
 - `patient_input_defaults: true` opts a patient-centric route into using its
   feature defaults for unrecorded patient values without persisting them.
 - Each route has its own features, output descriptors, provider config, and
   rate-limit metadata. `slowapi` limits are static at decoration time; the
   current defaults are applied to the generic endpoints, while `rate_limits` is
   validated and exposed as discovery metadata.
-- `legacy_route_id` selects the route adapted by the legacy `/api/features`,
-  `/api/predict`, `/api/explain`, and `/api/tsne` endpoints. If that route is
-  absent or disabled, those endpoints return 404. No route id is hard-coded in
+- All prediction traffic goes through `/api/prediction-routes/{route_id}/predict`
+  and `/api/prediction-routes/{route_id}/explain`. No route id is hard-coded in
   HTTP handlers.
 
 ### Provider API
@@ -360,13 +310,6 @@ route.predict(values) -> list[OutputBlock]
 route.explain(values) -> list[OutputBlock]   # optional
 route.model_metadata() -> dict               # optional
 ```
-
-The legacy demo provider `InProcessDemoProvider`
-(`provider_id = "inprocess_demo"`) wraps the existing synthetic model/service to
-preserve current behavior. It keeps using the legacy model loader and now backs
-only the hidden legacy route. Legacy shapes are produced by optional
-`legacy_features`, `legacy_predict`, `legacy_explain`, and `legacy_tsne`
-adapter methods.
 
 The COMMUTE demo provider `CommuteNddProvider` (`provider_id = "commute_ndd"`)
 builds the route-scoped NDD feature schema from
@@ -481,14 +424,14 @@ Every prediction/explain call returns one versioned envelope:
 ```json
 {
   "schema_version": "1",
-  "route_id": "treatment-resistance-demo",
-  "features": { "age": 40, "phq9": 18 },
+  "route_id": "commute-ndd-demo",
+  "features": { "age": 62, "sex_at_birth": 1 },
   "outputs": [
     {
       "type": "classification",
-      "id": "prediction",
-      "label": "Prediction",
-      "value": { "label": "Responsive", "score": 0.23 },
+      "id": "risk_difference",
+      "label": "Estimated NDD risk difference",
+      "value": { "label": "Increased risk", "score": 0.12 },
       "metadata": {}
     }
   ],
@@ -562,10 +505,9 @@ Providers supply route-specific feature schemas using the standard shape:
 ```
 
 `widget` (`slider`, `number`, or `select`), `unit`, and `help` are optional
-presentation hints. The core validates ids and consistency, maps legacy numeric
-features to `slider` and categorical features to `select`, and passes hints
+presentation hints. The core validates ids and consistency and passes hints
 through discovery unchanged; the frontend decides how to render them. There is
-no global feature catalog or `model_feature_order` in the core.
+no global feature catalog or global model feature ordering in the core.
 
 `required` (default `true`) is a patient-input resolution hint. It does not
 change `/predict`: every route feature value is still supplied explicitly in the
@@ -589,13 +531,11 @@ optional `widget`/`unit`/`help` presentation hints.
   Sending `age` in a patient update is rejected; it is not duplicated as a
   stored feature.
 
-The catalog covers the legacy clinical patient features and the canonical
-features used by patient-centric COMMUTE routes, including demographics,
-comorbidities, and lifestyle. It deliberately excludes treatment-plan fields.
-The COMMUTE route's two COVID-19 exposure columns are internal synthetic-model
-assumptions and are not patient-facing inputs. Treatment plans are legacy-only
-and are **not** a patient input source for new routes; this issue does not change
-treatment-plan endpoints or persistence.
+The catalog covers the clinical patient features and the canonical features used
+by patient-centric COMMUTE routes, including demographics, comorbidities, and
+lifestyle. The COMMUTE route's two COVID-19 exposure columns are internal
+synthetic-model assumptions and are not patient-facing inputs. Treatment plans
+are not persisted and are not a patient input source for route resolution.
 
 ### Patient updates
 
@@ -618,7 +558,7 @@ patient-level COVID-19 history fields, and canonical clinical features:
 merged into the stored canonical values. Unknown ids, wrong types, out-of-range
 numbers, invalid categorical options, derived values, and demographic ids inside
 `clinical_features` return HTTP 400. Patient create keeps its existing behavior
-and status codes, including legacy clinical defaults.
+and status codes, including its clinical defaults.
 
 `first_covid_date` is optional when `had_covid` is true and is validated as a
 past-or-today date. A future date is rejected. When `had_covid` is false, the
@@ -645,8 +585,8 @@ identity matching; explicit entries handle aliases, subsets, and derivations:
 
 The built-in COMMUTE route uses this identity mapping: every route feature id
 matches its canonical patient catalog id, and `age` is resolved through the
-catalog's derived `date_of_birth` source. No treatment-plan field appears in the
-route schema or its mapping.
+catalog's derived `date_of_birth` source. The route schema and its mapping contain
+only canonical patient features.
 
 Source kinds:
 
@@ -666,10 +606,8 @@ resolvers are for transformations that cannot be expressed declaratively; they
 still declare mapping metadata so build-time validation can run. Configuration
 `patient_inputs` wins over provider defaults. Routers without any of these
 declarations keep their existing behavior and are not patient-centric. The
-built-in demo route opts in with identity clinical mappings plus explicit
-default sources for its legacy medication/adherence features, so the
-patient-centric flow can demonstrate real outputs without making treatment
-plans a patient input source.
+built-in COMMUTE route opts in with identity clinical mappings and derived age
+resolution.
 
 Mappings are validated when the route registry builds the route. Mapped route
 features must exist, canonical sources must exist, numeric bounds and
@@ -745,9 +683,8 @@ used.
 }
 ```
 
-The hidden legacy route is absent from `routes`; `default_route_id` is still
-determined by the configured `default` flag (with first-discoverable fallback),
-not by a hard-coded route id.
+`default_route_id` is determined by the configured `default` flag (with
+first-discoverable fallback), not by a hard-coded route id.
 
 `POST /api/prediction-routes/{route_id}/predict` and `.../explain` accept either
 `{"features": { ... }}` or a bare feature object and return the envelope above.
@@ -788,10 +725,9 @@ instead of it through the same configuration mechanism.
 - The route-scoped catalog lives in
   `app/defaults/commute_feature_definitions.json`. It lists only patient-facing
   route inputs; the two COVID-19 exposure columns remain internal model
-  assumptions. It does not modify the legacy `feature_definitions.json`, the
-  global `model_feature_order`, patient persistence, or legacy feature loaders.
-  The category type now also accepts `demographics`, `covid`, `comorbidities`,
-  and `lifestyle`.
+  assumptions. It does not modify patient persistence or the canonical patient
+  feature catalog. The category type also accepts `demographics`, `covid`,
+  `comorbidities`, and `lifestyle`.
 
 ### Risk-difference semantics
 
@@ -841,8 +777,8 @@ from `date_of_birth`). `patient_input_defaults: true` fills any unrecorded
 feature from this route catalog's default, so the profile defaults produce a
 valid prediction without editing every field. The patient-level `had_covid` and
 `first_covid_date` fields are shown in the profile and list but are not route
-inputs and do not gate or parameterize the counterfactual. It never reads a
-treatment plan.
+inputs and do not gate or parameterize the counterfactual. It reads only the
+selected patient record.
 
 ### Outputs
 
@@ -886,12 +822,6 @@ curl -X POST http://localhost:8000/api/prediction-routes/commute-ndd-demo/predic
        "alcohol_units_per_week": 4, "diet_quality": 1,
        "cognitive_activity": 1, "sleep_hours": 6.5}}'
 ```
-
-The legacy `treatment-resistance-demo` route remains enabled,
-`discoverable: false`, and pinned through `legacy_route_id`. Its
-`/api/features`, `/api/predict`, `/api/explain`, and `/api/tsne` responses keep
-their existing shapes and behavior, and its merged patient-input mapping is
-unchanged.
 
 **Disclaimer:** the NDD risk-difference demo uses synthetic data and an
 in-process placeholder model for illustration only. It is not a medical device

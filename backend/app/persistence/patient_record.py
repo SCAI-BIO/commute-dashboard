@@ -24,10 +24,6 @@ class Patient(Base):
         cascade="all, delete-orphan",
         uselist=False,
     )
-    treatment_plans: Mapped[list["TreatmentPlan"]] = relationship(
-        back_populates="patient",
-        cascade="all, delete-orphan",
-    )
 
 
 class PatientClinicalData(Base):
@@ -45,22 +41,3 @@ class PatientClinicalData(Base):
     proteomics: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
 
     patient: Mapped[Patient] = relationship(back_populates="clinical_data")
-
-
-class TreatmentPlan(Base):
-    __tablename__ = "treatment_plans"
-
-    id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: str(uuid4()))
-    patient_id: Mapped[str] = mapped_column(
-        ForeignKey("patients.id", ondelete="CASCADE"),
-        index=True,
-    )
-    clinician_id: Mapped[str] = mapped_column(String, index=True)
-    start_date: Mapped[date | None] = mapped_column(Date)
-    end_date: Mapped[date | None] = mapped_column(Date)
-    medications: Mapped[dict[str, Any]] = mapped_column(JSON)
-    adherence: Mapped[dict[str, Any]] = mapped_column(JSON)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now)
-
-    patient: Mapped[Patient] = relationship(back_populates="treatment_plans")

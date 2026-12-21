@@ -163,32 +163,6 @@ class PredictionRouteRegistry:
                 return route.id
         return None
 
-    def legacy_route(self) -> BuiltRoute | None:
-        legacy_route_id = self.config.legacy_route_id
-        if legacy_route_id is None:
-            return None
-        built = self._routes.get(legacy_route_id)
-        if built is None or not built.config.enabled:
-            return None
-        return built
-
-    def legacy_response(self, operation: str, *args: Any) -> Any:
-        built = self.legacy_route()
-        if built is None:
-            if self.config.legacy_route_id is None:
-                raise RouteNotFoundError(
-                    "No legacy prediction route is configured; legacy endpoints are unavailable."
-                )
-            raise RouteNotFoundError(
-                f"Legacy prediction route '{self.config.legacy_route_id}' is absent or disabled."
-            )
-        adapter = getattr(built.route, f"legacy_{operation}", None)
-        if not callable(adapter):
-            raise RouteNotFoundError(
-                f"Prediction route '{built.config.id}' does not provide legacy {operation}."
-            )
-        return adapter(*args)
-
     def discovery(self) -> dict[str, Any]:
         default_route_id = self.default_route_id
         routes: list[dict[str, Any]] = []

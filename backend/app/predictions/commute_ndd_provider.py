@@ -9,6 +9,9 @@ same provider/route configuration mechanism.
 from __future__ import annotations
 
 import json
+import logging
+import os
+from datetime import datetime, timezone
 from pathlib import Path
 from threading import Lock
 from typing import Any
@@ -31,11 +34,12 @@ from ..defaults.commute_ndd_model import (
 from ..defaults.commute_ndd_data import RANDOM_STATE
 from ..schemas.prediction_envelope import OutputBlock, OutputDescriptor
 from ..services import llm_summary_service
-from ..services.prediction_service import _check_global_cap
 from .base import InvalidProviderConfigError, PredictionRoute, RouteDescriptor
 from .config import RouteConfig
 from .features import FeatureSchema, validate_feature_schemas
 
+
+logger = logging.getLogger("commute.api")
 
 PROVIDER_ID = "commute_ndd"
 DEFAULT_FEATURE_SET = "commute_ndd"
@@ -69,6 +73,26 @@ COUNTERFACTUAL_DESCRIPTION = (
     "same profile with both exposure features set to 0. The exposure is a demo "
     "assumption, not patient-reported severity."
 )
+
+EXPLAIN_GLOBAL_DAILY_CAP = int(os.getenv("EXPLAIN_GLOBAL_DAILY_CAP", "5000"))
+_explain_usage = {"day": "", "count": 0}
+
+
+def _check_global_cap() -> None:
+    if EXPLAIN_GLOBAL_DAILY_CAP <= 0:  # 0 = deactivated
+        return
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    if _explain_usage["day"] != today:
+        _explain_usage.update(day=today, count=0)
+    _explain_usage["count"] += 1
+    if _explain_usage["count"] > EXPLAIN_GLOBAL_DAILY_CAP:
+        logger.warning("Global explain cap reached (%s)", EXPLAIN_GLOBAL_DAILY_CAP)
+        raise HTTPException(
+            status_code=503,
+            detail="Daily demo budget reached. Please try again tomorrow.",
+            headers={"Retry-After": "3600"},
+        )
+
 
 def load_route_feature_set(feature_set_id: str) -> list[FeatureSchema]:
     """Load a provider-owned, route-scoped feature catalog by configured name."""

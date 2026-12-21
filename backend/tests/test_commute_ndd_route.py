@@ -26,7 +26,6 @@ from app.predictions.commute_ndd_provider import (
     load_route_feature_set,
 )
 from app.predictions.config import load_prediction_routes_config
-from app.predictions.demo_provider import InProcessDemoProvider
 from app.predictions.providers import ProviderRegistry, _reset_provider_registry_for_tests
 from app.predictions.registry import (
     PredictionRouteRegistry,
@@ -39,7 +38,6 @@ from app.utils.datetime import age_on_date
 
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
 ROUTE_ID = "commute-ndd-demo"
-LEGACY_ROUTE_ID = "treatment-resistance-demo"
 
 TYPICAL_PROFILE: dict[str, Any] = {
     "age": 50,
@@ -115,7 +113,6 @@ def _builtin_registry() -> PredictionRouteRegistry:
         BACKEND_ROOT / "app" / "defaults" / "prediction_routes.json"
     )
     providers = ProviderRegistry()
-    providers.register(InProcessDemoProvider())
     providers.register(CommuteNddProvider())
     return PredictionRouteRegistry(config, providers)
 
@@ -296,7 +293,6 @@ def test_builtin_configuration_selects_the_commute_demo_as_default_first_route()
     assert [route["id"] for route in discovery["routes"]] == [ROUTE_ID]
     assert discovery["routes"][0]["default"] is True
     assert discovery["routes"][0]["provider"] == "commute_ndd"
-    assert LEGACY_ROUTE_ID not in {route["id"] for route in discovery["routes"]}
 
 
 def test_provider_rejects_unknown_feature_sets_and_config_keys() -> None:
@@ -322,7 +318,6 @@ def test_configuration_can_register_another_route_without_code_changes() -> None
         )
     )
     providers = ProviderRegistry()
-    providers.register(InProcessDemoProvider())
     providers.register(CommuteNddProvider())
 
     registry = PredictionRouteRegistry(config, providers)
@@ -595,7 +590,7 @@ def test_predict_rejects_patient_facing_covid_exposure_inputs() -> None:
 
 
 # ---------------------------------------------------------------------------
-# Patient input bridge and legacy endpoints
+# Patient input bridge
 # ---------------------------------------------------------------------------
 
 
@@ -676,31 +671,3 @@ def test_commute_route_uses_route_defaults_for_unrecorded_patient_values() -> No
         "kind": "patient_feature",
         "id": "sex_at_birth",
     }
-
-
-def test_legacy_route_stays_pinned_and_hidden_from_discovery() -> None:
-    registry = _builtin_registry()
-
-    legacy = registry.get(LEGACY_ROUTE_ID)
-    assert legacy.config.discoverable is False
-    assert legacy.config.default is False
-    assert registry.legacy_route() is not None
-    assert registry.legacy_route().config.id == LEGACY_ROUTE_ID
-
-    discovery_ids = {route["id"] for route in registry.discovery()["routes"]}
-    assert LEGACY_ROUTE_ID not in discovery_ids
-
-    features = registry.legacy_response("features")
-    assert features["model_feature_order"][0] == "age"
-
-
-def test_legacy_patient_input_mapping_is_unchanged() -> None:
-    config = load_prediction_routes_config(
-        BACKEND_ROOT / "app" / "defaults" / "prediction_routes.json"
-    )
-    legacy = next(route for route in config.routes if route.id == LEGACY_ROUTE_ID)
-
-    assert legacy.patient_inputs is not None
-    assert legacy.patient_inputs["sertraline_mg"].kind == "default"
-    assert legacy.patient_inputs["sertraline_mg"].value == 100
-    assert legacy.patient_inputs["adherence_pct"].value == 80

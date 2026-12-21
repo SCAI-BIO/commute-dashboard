@@ -1,1 +1,1 @@
-"""Configurable model and feature I/O."""
+"""Configurable genetics I/O."""

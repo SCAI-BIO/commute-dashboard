@@ -1,5 +1,4 @@
 {
-  "legacy_route_id": "treatment-resistance-demo",
   "routes": [
     {
       "id": "commute-ndd-demo",
@@ -18,28 +17,6 @@
       },
       "patient_inputs": {},
       "patient_input_defaults": true,
-      "rate_limits": {
-        "predict": "30/minute",
-        "explain": "10/minute; 100/day"
-      }
-    },
-    {
-      "id": "treatment-resistance-demo",
-      "label": "Treatment resistance (demo)",
-      "description": "Synthetic treatment-resistance classifier preserving the current demo behavior.",
-      "enabled": true,
-      "discoverable": false,
-      "default": false,
-      "provider": "inprocess_demo",
-      "config": {},
-      "patient_inputs": {
-        "sertraline_mg": { "kind": "default", "value": 100 },
-        "quetiapine_mg": { "kind": "default", "value": 0 },
-        "lithium_mg": { "kind": "default", "value": 0 },
-        "adherence_pct": { "kind": "default", "value": 80 },
-        "early_improvement": { "kind": "default", "value": 0 },
-        "side_effects": { "kind": "default", "value": 1 }
-      },
       "rate_limits": {
         "predict": "30/minute",
         "explain": "10/minute; 100/day"

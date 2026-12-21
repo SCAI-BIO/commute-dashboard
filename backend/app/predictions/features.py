@@ -1,8 +1,8 @@
 """Provider-supplied feature schemas and presentation hints.
 
 The core validates feature ids/consistency and passes presentation hints
-through to discovery. It never assumes a global feature catalog or a
-``model_feature_order``; those belong to providers/legacy adapters.
+through to discovery. It never assumes a global feature catalog or a feature
+ordering; those belong to providers.
 """
 
 from __future__ import annotations
@@ -11,8 +11,6 @@ import math
 from typing import Any, Iterable, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
-
-from ..domain.feature import Feature
 
 
 Widget = Literal["slider", "number", "select"]
@@ -167,36 +165,3 @@ def validate_feature_values(features: Iterable[FeatureSchema], values: Any) -> d
         feature.id: coerce_feature_value(feature, values[feature.id])
         for feature in feature_list
     }
-
-
-def feature_schema_from_legacy(feature: Feature) -> FeatureSchema:
-    """Adapt the existing global feature definitions to a route schema.
-
-    Legacy numeric features map to ``widget: "slider"`` and categorical
-    features to ``widget: "select"`` for parity with the current frontend.
-    """
-
-    if feature.dtype == "numeric":
-        return FeatureSchema(
-            id=feature.id,
-            label=feature.label,
-            dtype="numeric",
-            default=feature.default,
-            category=feature.category,
-            min=feature.params["min"],
-            max=feature.params["max"],
-            step=feature.params.get("step", 1),
-            widget="slider",
-        )
-    return FeatureSchema(
-        id=feature.id,
-        label=feature.label,
-        dtype="categorical",
-        default=feature.default,
-        category=feature.category,
-        options=[
-            {"label": option["label"], "value": option["value"]}
-            for option in feature.params["options"]
-        ],
-        widget="select",
-    )

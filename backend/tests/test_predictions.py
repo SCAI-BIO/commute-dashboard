@@ -7,7 +7,6 @@ import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
-from app.domain.feature import Feature
 from app.main import app
 from app.predictions.base import (
     InvalidProviderConfigError,
@@ -22,10 +21,8 @@ from app.predictions.config import (
     RouteConfig,
     load_prediction_routes_config,
 )
-from app.predictions.demo_provider import InProcessDemoProvider
 from app.predictions.features import (
     FeatureSchema,
-    feature_schema_from_legacy,
     validate_feature_values,
 )
 from app.predictions.providers import (
@@ -147,11 +144,6 @@ class ExplainingRoute(PredictOnlyRoute):
         return self._explain_fn(values)
 
 
-class LegacyFeaturesRoute(PredictOnlyRoute):
-    def legacy_features(self) -> dict[str, Any]:
-        return {"marker": "custom-legacy-route"}
-
-
 class FunctionProvider:
     def __init__(
         self,
@@ -174,10 +166,8 @@ class FunctionProvider:
 def make_registry(
     routes: list[RouteConfig],
     providers: list[FunctionProvider],
-    *,
-    legacy_route_id: str | None = None,
 ) -> PredictionRouteRegistry:
-    config = PredictionRoutesConfig(routes=routes, legacy_route_id=legacy_route_id)
+    config = PredictionRoutesConfig(routes=routes)
     provider_registry = ProviderRegistry()
     for provider in providers:
         provider_registry.register(provider)
@@ -308,23 +298,14 @@ def test_descriptor_id_must_match_route_config() -> None:
 def test_builtin_route_config_loads() -> None:
     config = load_prediction_routes_config(BACKEND_ROOT / "app" / "defaults" / "prediction_routes.json")
 
-    assert config.legacy_route_id == "treatment-resistance-demo"
-    assert [route.id for route in config.routes] == [
-        "commute-ndd-demo",
-        "treatment-resistance-demo",
-    ]
+    assert [route.id for route in config.routes] == ["commute-ndd-demo"]
 
-    commute_route, legacy_route = config.routes
+    commute_route = config.routes[0]
     assert commute_route.provider == "commute_ndd"
     assert commute_route.default is True
     assert commute_route.discoverable is True
     assert commute_route.patient_inputs == {}
     assert commute_route.patient_input_defaults is True
-
-    assert legacy_route.provider == "inprocess_demo"
-    assert legacy_route.default is False
-    assert legacy_route.discoverable is False
-    assert legacy_route.patient_inputs is not None
 
 
 def test_duplicate_route_ids_are_rejected() -> None:
@@ -705,47 +686,6 @@ def test_invalid_widget_is_rejected() -> None:
         )
 
 
-def test_legacy_numeric_features_map_to_slider_and_categoricals_to_select() -> None:
-    numeric = Feature(
-        id="age",
-        label="Age",
-        dtype="numeric",
-        default=40,
-        params={"min": 18, "max": 80, "step": 1},
-        category="clinical",
-    )
-    categorical = Feature(
-        id="sex_at_birth",
-        label="Sex at birth",
-        dtype="categorical",
-        default=0,
-        params={"options": [{"label": "Male", "value": 0}, {"label": "Female", "value": 1}]},
-        category="clinical",
-    )
-
-    assert feature_schema_from_legacy(numeric).widget == "slider"
-    assert feature_schema_from_legacy(categorical).widget == "select"
-
-
-def test_demo_provider_descriptor_maps_legacy_features_to_sliders() -> None:
-    route = InProcessDemoProvider().build(
-        RouteConfig(
-            id="demo",
-            label="Demo",
-            provider="inprocess_demo",
-        )
-    )
-    numeric_features = [feature for feature in route.descriptor.features if feature.dtype == "numeric"]
-    categorical_features = [
-        feature for feature in route.descriptor.features if feature.dtype == "categorical"
-    ]
-
-    assert numeric_features and all(feature.widget == "slider" for feature in numeric_features)
-    assert categorical_features and all(
-        feature.widget == "select" for feature in categorical_features
-    )
-
-
 def test_feature_value_validation_rejects_unknown_missing_and_out_of_range() -> None:
     features = [numeric_feature("x", minimum=0, maximum=10)]
 
@@ -847,118 +787,7 @@ def test_disabled_route_is_not_discoverable_or_predictable() -> None:
 
 
 # ---------------------------------------------------------------------------
-# Legacy adapters
-# ---------------------------------------------------------------------------
-
-
-def test_legacy_endpoints_404_without_a_configured_legacy_route(
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-) -> None:
-    provider = simple_regression_provider(lambda values: values["x"])
-    get_default_provider_registry().register(provider)
-    _configure_global_route(
-        monkeypatch,
-        tmp_path,
-        {
-            "routes": [
-                {"id": "route-a", "label": "Route A", "provider": "dummy"},
-            ]
-        },
-    )
-
-    assert client.get("/api/features").status_code == 404
-    assert client.post("/api/predict", json={}).status_code == 404
-    assert client.post("/api/explain", json={}).status_code == 404
-    assert client.get("/api/tsne").status_code == 404
-
-
-def test_legacy_route_must_be_enabled(
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-) -> None:
-    provider = simple_regression_provider(lambda values: values["x"])
-    get_default_provider_registry().register(provider)
-    _configure_global_route(
-        monkeypatch,
-        tmp_path,
-        {
-            "legacy_route_id": "route-a",
-            "routes": [
-                {
-                    "id": "route-a",
-                    "label": "Route A",
-                    "provider": "dummy",
-                    "enabled": False,
-                }
-            ],
-        },
-    )
-
-    assert client.get("/api/features").status_code == 404
-    assert client.post("/api/predict", json={}).status_code == 404
-
-
-def test_legacy_features_endpoint_adapts_the_configured_route(
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-) -> None:
-    def builder(route_config: RouteConfig):
-        return LegacyFeaturesRoute(
-            make_descriptor(route_config),
-            lambda values: [output_block("regression", {"value": values["x"]})],
-        )
-
-    get_default_provider_registry().register(FunctionProvider("dummy", builder))
-    _configure_global_route(
-        monkeypatch,
-        tmp_path,
-        {
-            "legacy_route_id": "legacy",
-            "routes": [
-                {"id": "legacy", "label": "Legacy", "provider": "dummy"},
-            ],
-        },
-    )
-
-    response = client.get("/api/features")
-
-    assert response.status_code == 200
-    assert response.json() == {"marker": "custom-legacy-route"}
-
-
-def test_default_legacy_features_shape_is_preserved() -> None:
-    response = client.get("/api/features")
-
-    assert response.status_code == 200
-    body = response.json()
-    assert set(body) == {
-        "features",
-        "feature_groups",
-        "defaults",
-        "model_feature_order",
-        "confidence_level",
-        "model",
-    }
-    assert body["model_feature_order"][0] == "age"
-    assert body["features"][0]["id"] == "age"
-
-
-def test_default_legacy_tsne_shape_is_preserved() -> None:
-    response = client.get("/api/tsne")
-
-    assert response.status_code == 200
-    body = response.json()
-    assert set(body) == {"points", "classes", "model"}
-    assert body["classes"] == [
-        {"value": 0, "label": "Responsive"},
-        {"value": 1, "label": "Resistant"},
-    ]
-    assert body["model"]["source"] == "synthetic_training_population"
-
-
-# ---------------------------------------------------------------------------
-# New discovery / predict / explain endpoints
+# Discovery / predict / explain endpoints
 # ---------------------------------------------------------------------------
 
 
@@ -1221,9 +1050,3 @@ def test_core_modules_do_not_import_model_formats_or_libraries() -> None:
             if not module.startswith(".")
         }
         assert not (roots & FORBIDDEN_MODULE_ROOTS), f"{path} imports {roots & FORBIDDEN_MODULE_ROOTS}"
-
-
-def test_registry_module_does_not_import_the_demo_provider() -> None:
-    source = (BACKEND_ROOT / "app" / "predictions" / "registry.py").read_text(encoding="utf-8")
-
-    assert "demo_provider" not in source

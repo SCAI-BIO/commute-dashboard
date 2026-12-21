@@ -22,8 +22,6 @@ class BackendSettings(BaseModel):
     backend_basic_auth_password: str | None = None
     backend_database_url: str = "sqlite:///./db.sqlite3"
     models_dir: str = str(DEFAULT_MODELS_DIR)
-    model_artifact_path: str | None = None
-    features_config_path: str | None = None
     prediction_routes_config_path: str | None = None
     genetics_config_path: str | None = None
     llm_provider_url: str = "https://api.blablador.fz-juelich.de/v1"
@@ -37,8 +35,6 @@ class BackendSettings(BaseModel):
         "backend_basic_auth_password",
         "backend_database_url",
         "models_dir",
-        "model_artifact_path",
-        "features_config_path",
         "prediction_routes_config_path",
         "genetics_config_path",
         "llm_provider_url",
@@ -108,8 +104,6 @@ def _load_backend_settings() -> BackendSettings:
         "backend_basic_auth_password": os.getenv("BACKEND_BASIC_AUTH_PASSWORD"),
         "backend_database_url": os.getenv("BACKEND_DATABASE_URL"),
         "models_dir": os.getenv("BACKEND_MODELS_DIR"),
-        "model_artifact_path": os.getenv("MODEL_ARTIFACT_PATH"),
-        "features_config_path": os.getenv("FEATURES_CONFIG_PATH"),
         "prediction_routes_config_path": os.getenv("PREDICTION_ROUTES_CONFIG_PATH"),
         "genetics_config_path": os.getenv("GENETICS_CONFIG_PATH"),
         "llm_provider_url": os.getenv("LLM_PROVIDER_URL"),
