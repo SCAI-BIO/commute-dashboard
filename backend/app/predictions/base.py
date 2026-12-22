@@ -50,6 +50,22 @@ class InvalidFeatureValuesError(ValueError):
     """Raised when submitted feature values do not match a route schema."""
 
 
+class PatientViewContent(BaseModel):
+    """Route-owned plain-language content for the patient-facing view."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    introduction: str = Field(min_length=1)
+    result_explanation: str = Field(min_length=1)
+
+    @field_validator("introduction", "result_explanation", mode="before")
+    @classmethod
+    def _strip_text(cls, value: Any) -> Any:
+        if not isinstance(value, str):
+            return value
+        return value.strip()
+
+
 class RouteDescriptor(BaseModel):
     """Static description of a route: features, outputs, and metadata."""
 
@@ -61,6 +77,8 @@ class RouteDescriptor(BaseModel):
     features: list[FeatureSchema] = Field(default_factory=list)
     outputs: list[OutputDescriptor] = Field(default_factory=list)
     disclaimer: str = ""
+    # Optional contract required when a route selects the patient view.
+    patient_view: PatientViewContent | None = None
     model_metadata: dict[str, Any] = Field(default_factory=dict)
 
     @field_validator("id", "label")

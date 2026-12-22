@@ -288,6 +288,74 @@ Rules:
   and `/api/prediction-routes/{route_id}/explain`. No route id is hard-coded in
   HTTP handlers.
 
+### Route views and patient-facing SHAP guidance
+
+Each route config may declare a non-empty, duplicate-free `views` list using
+`medical` and/or `patient`. The first entry is the route page's default view
+when the URL query parameter is absent, unknown, or not supported by the route.
+Omitting `views` keeps the historical medical-only behavior (`["medical"]`):
+
+```json
+{
+  "id": "commute-ndd-demo",
+  "label": "NDD risk difference (demo)",
+  "views": ["medical", "patient"],
+  "provider": "commute_ndd"
+}
+```
+
+Routes that select `patient` must declare a `shap` output and a patient-view
+contract on their `RouteDescriptor` (returned in discovery as `patient_view`):
+
+```json
+{
+  "patient_view": {
+    "introduction": "Plain-language introduction for the selected patient.",
+    "result_explanation": "Short plain-language explanation of the route result."
+  }
+}
+```
+
+Both texts must be non-empty strings. Startup fails with a clear configuration
+error when a patient-view route has no `shap` output, no `patient_view`
+contract, or an empty/malformed introduction or result explanation.
+
+Patient guidance is optional and lives next to each entry in the route feature
+list. Each direction is independent and optional:
+
+```json
+{
+  "id": "bmi",
+  "label": "Body mass index",
+  "dtype": "numeric",
+  "patient_guidance": {
+    "negative_contribution": "Associated with a lower explained outcome.",
+    "positive_contribution": "Associated with a higher explained outcome."
+  }
+}
+```
+
+Discovery carries each feature's `patient_guidance` block. Missing, partial, or
+empty guidance does not fail startup and still leaves the feature in discovery,
+but the patient view excludes a feature from a card when that direction's text
+is missing, before applying the top-three limit. A feature without
+`negative_contribution` never appears under “Your Strengths”; it may still
+appear under “Action Items” if it has a positive contribution and
+`positive_contribution`. Likewise, a feature without `positive_contribution`
+never appears under “Action Items”, and a feature with neither text appears in
+neither card. No placeholder or description-less card is rendered.
+The patient view finds the route's `shap` output by output type/id, derives
+direction only from the sign of `shap_value` (negative → strengths using
+`negative_contribution`; positive → action items using
+`positive_contribution`; zero excluded), and does not require a
+`risk_difference` output or classification block. “Your Strengths” uses green
+card styling and “Action Items” uses red card styling, matching the legacy
+patient-view visual language. The COMMUTE demo ships both views with both
+direction texts for every feature that defines a `patient_guidance` block;
+features that should not appear in patient cards simply omit
+`patient_guidance` in the demo feature config, so exclusion is driven only by
+the missing direction text.
+
 ### Provider API
 
 A provider is registered by id in code and builds a route from its config:

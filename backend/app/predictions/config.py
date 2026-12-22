@@ -9,11 +9,14 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
 from .patient_inputs import PatientInputSource
+
+
+RouteView = Literal["medical", "patient"]
 
 
 class RouteConfig(BaseModel):
@@ -25,6 +28,10 @@ class RouteConfig(BaseModel):
     enabled: bool = True
     discoverable: bool = True
     default: bool = False
+    # Presentation modes this route supports. The first entry is the default
+    # view when the URL does not select an available view. Omitted configs
+    # keep the historical medical-only behavior.
+    views: list[RouteView] = Field(default_factory=lambda: ["medical"])
     provider: str = Field(min_length=1)
     config: dict[str, Any] = Field(default_factory=dict)
     # Optional per-route patient input mapping. Its presence opts the route
@@ -43,6 +50,15 @@ class RouteConfig(BaseModel):
         if not isinstance(value, str):
             return value
         return value.strip()
+
+    @field_validator("views")
+    @classmethod
+    def _validate_views(cls, value: list[RouteView]) -> list[RouteView]:
+        if not value:
+            raise ValueError("views must contain at least one view.")
+        if len(value) != len(set(value)):
+            raise ValueError("views must not contain duplicate view names.")
+        return value
 
     @field_validator("description", mode="before")
     @classmethod

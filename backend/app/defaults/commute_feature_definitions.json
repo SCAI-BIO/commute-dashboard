@@ -37,7 +37,11 @@
       "options": [
         { "label": "No", "value": 0 },
         { "label": "Yes", "value": 1 }
-      ]
+      ],
+      "patient_guidance": {
+        "negative_contribution": "Having no diabetes on your record is associated with a lower estimated NDD risk difference in this demonstration model.",
+        "positive_contribution": "Having diabetes on your record is associated with a higher estimated NDD risk difference in this demonstration model. You may want to discuss diabetes care with your clinician."
+      }
     },
     {
       "id": "hypertension",
@@ -49,7 +53,11 @@
       "options": [
         { "label": "No", "value": 0 },
         { "label": "Yes", "value": 1 }
-      ]
+      ],
+      "patient_guidance": {
+        "negative_contribution": "Having no hypertension on your record is associated with a lower estimated NDD risk difference in this demonstration model.",
+        "positive_contribution": "Having hypertension on your record is associated with a higher estimated NDD risk difference in this demonstration model. You may want to discuss blood-pressure monitoring with your clinician."
+      }
     },
     {
       "id": "cardiovascular_disease",
@@ -61,7 +69,11 @@
       "options": [
         { "label": "No", "value": 0 },
         { "label": "Yes", "value": 1 }
-      ]
+      ],
+      "patient_guidance": {
+        "negative_contribution": "Having no cardiovascular disease on your record is associated with a lower estimated NDD risk difference in this demonstration model.",
+        "positive_contribution": "Having cardiovascular disease on your record is associated with a higher estimated NDD risk difference in this demonstration model. You may want to discuss heart health with your clinician."
+      }
     },
     {
       "id": "chronic_kidney_disease",
@@ -73,7 +85,11 @@
       "options": [
         { "label": "No", "value": 0 },
         { "label": "Yes", "value": 1 }
-      ]
+      ],
+      "patient_guidance": {
+        "negative_contribution": "Having no chronic kidney disease on your record is associated with a lower estimated NDD risk difference in this demonstration model.",
+        "positive_contribution": "Having chronic kidney disease on your record is associated with a higher estimated NDD risk difference in this demonstration model. You may want to discuss kidney health with your clinician."
+      }
     },
     {
       "id": "immunosuppression",
@@ -85,7 +101,11 @@
       "options": [
         { "label": "No", "value": 0 },
         { "label": "Yes", "value": 1 }
-      ]
+      ],
+      "patient_guidance": {
+        "negative_contribution": "Having no immunosuppression on your record is associated with a lower estimated NDD risk difference in this demonstration model.",
+        "positive_contribution": "Having immunosuppression on your record is associated with a higher estimated NDD risk difference in this demonstration model. You may want to discuss immune health with your clinician."
+      }
     },
     {
       "id": "bmi",
@@ -97,7 +117,11 @@
       "max": 50,
       "step": 0.1,
       "widget": "number",
-      "unit": "kg/m2"
+      "unit": "kg/m2",
+      "patient_guidance": {
+        "negative_contribution": "Your body mass index is associated with a lower estimated NDD risk difference in this demonstration model.",
+        "positive_contribution": "Your body mass index is associated with a higher estimated NDD risk difference in this demonstration model. You may want to discuss weight and activity goals with your clinician."
+      }
     },
     {
       "id": "physical_activity_minutes_per_week",
@@ -109,7 +133,11 @@
       "max": 600,
       "step": 10,
       "widget": "number",
-      "unit": "minutes/week"
+      "unit": "minutes/week",
+      "patient_guidance": {
+        "negative_contribution": "Your recorded physical activity is associated with a lower estimated NDD risk difference in this demonstration model.",
+        "positive_contribution": "Your recorded physical activity is associated with a higher estimated NDD risk difference in this demonstration model. You may want to discuss an activity plan that fits your routine with your clinician."
+      }
     },
     {
       "id": "smoking_status",
@@ -122,7 +150,11 @@
         { "label": "Never", "value": 0 },
         { "label": "Former", "value": 1 },
         { "label": "Current", "value": 2 }
-      ]
+      ],
+      "patient_guidance": {
+        "negative_contribution": "Your smoking history is associated with a lower estimated NDD risk difference in this demonstration model.",
+        "positive_contribution": "Your smoking history is associated with a higher estimated NDD risk difference in this demonstration model. You may want to discuss tobacco exposure and cessation support with your clinician."
+      }
     },
     {
       "id": "alcohol_units_per_week",
@@ -134,7 +166,11 @@
       "max": 40,
       "step": 1,
       "widget": "number",
-      "unit": "units/week"
+      "unit": "units/week",
+      "patient_guidance": {
+        "negative_contribution": "Your recorded alcohol consumption is associated with a lower estimated NDD risk difference in this demonstration model.",
+        "positive_contribution": "Your recorded alcohol consumption is associated with a higher estimated NDD risk difference in this demonstration model. You may want to discuss alcohol limits with your clinician."
+      }
     },
     {
       "id": "diet_quality",
@@ -147,7 +183,11 @@
         { "label": "Poor", "value": 0 },
         { "label": "Average", "value": 1 },
         { "label": "Good", "value": 2 }
-      ]
+      ],
+      "patient_guidance": {
+        "negative_contribution": "Your recorded diet quality is associated with a lower estimated NDD risk difference in this demonstration model.",
+        "positive_contribution": "Your recorded diet quality is associated with a higher estimated NDD risk difference in this demonstration model. You may want to discuss balanced nutrition goals with your clinician."
+      }
     },
     {
       "id": "cognitive_activity",
@@ -160,7 +200,11 @@
         { "label": "Low", "value": 0 },
         { "label": "Moderate", "value": 1 },
         { "label": "High", "value": 2 }
-      ]
+      ],
+      "patient_guidance": {
+        "negative_contribution": "Your recorded cognitive activity is associated with a lower estimated NDD risk difference in this demonstration model.",
+        "positive_contribution": "Your recorded cognitive activity is associated with a higher estimated NDD risk difference in this demonstration model. You may want to discuss mentally stimulating activities you enjoy with your clinician."
+      }
     },
     {
       "id": "sleep_hours",
@@ -172,7 +216,11 @@
       "max": 12,
       "step": 0.1,
       "widget": "number",
-      "unit": "hours"
+      "unit": "hours",
+      "patient_guidance": {
+        "negative_contribution": "Your recorded sleep duration is associated with a lower estimated NDD risk difference in this demonstration model.",
+        "positive_contribution": "Your recorded sleep duration is associated with a higher estimated NDD risk difference in this demonstration model. You may want to discuss sleep habits with your clinician."
+      }
     }
   ]
 }

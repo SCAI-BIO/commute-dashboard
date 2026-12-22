@@ -1,17 +1,20 @@
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
-import type { PatientRecord, PredictionRoute } from "../api";
+import type { PatientRecord, PredictionRoute, RouteView } from "../api";
 import { Card } from "../components/Card";
 import { OutputList } from "../components/outputs/OutputList";
 import { anomalyDetected } from "../components/outputs/valueUtils";
 import { usePatientRouteInputs } from "../hooks/usePatientRouteInputs";
 import { resultEnvelope } from "../hooks/usePredictionRoutes";
+import { parseViewParam, withViewParam } from "../lib/auth";
 import {
   formatFeatureValue,
   resolvedValuesForRoute
 } from "../lib/patientFeatures";
 import { patientDisplayName } from "../lib/patientFormat";
+import { availableViews, resolveRouteView, viewLabel } from "../lib/routeView";
 import type { RouteEntry } from "../types";
+import { PatientPredictionView } from "./PatientPredictionView";
 
 interface PredictionRouteViewProps {
   route: PredictionRoute;
@@ -22,6 +25,9 @@ interface PredictionRouteViewProps {
   onExplain: (values: Record<string, number>) => void;
   /** Drop a displayed result when the resolver returns different inputs. */
   onInvalidateResult: (patientId: string, routeId: string) => void;
+  /** Requested view from the parent router; omitted lets the view read the URL. */
+  view?: RouteView | null;
+  onViewChange?: (view: RouteView) => void;
 }
 
 function inputSignature(values: Record<string, unknown>, missing: unknown[]): string {
@@ -42,10 +48,41 @@ export function PredictionRouteView({
   onEditPatient,
   onCalculate,
   onExplain,
-  onInvalidateResult
+  onInvalidateResult,
+  view,
+  onViewChange
 }: PredictionRouteViewProps) {
   const inputsApi = usePatientRouteInputs(patient.id, route.id);
   const inputsState = inputsApi.state;
+  const routeViews = availableViews(route);
+  const [standaloneSearch, setStandaloneSearch] = useState(() => window.location.search);
+
+  useEffect(() => {
+    if (view !== undefined) return;
+    const onPopState = () => setStandaloneSearch(window.location.search);
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, [view]);
+
+  const requestedView = view !== undefined ? view : parseViewParam(standaloneSearch);
+  const activeView = resolveRouteView(route, requestedView);
+
+  const changeView = useCallback(
+    (nextView: RouteView) => {
+      if (nextView === activeView) return;
+      if (onViewChange) {
+        onViewChange(nextView);
+        return;
+      }
+      const nextUrl = withViewParam(
+        `${window.location.pathname}${window.location.search}`,
+        nextView
+      );
+      window.history.pushState({}, "", nextUrl);
+      setStandaloneSearch(window.location.search);
+    },
+    [activeView, onViewChange]
+  );
 
   const signature =
     inputsState.status === "ready"
@@ -143,6 +180,44 @@ export function PredictionRouteView({
 
   return (
     <div className="space-y-4">
+      {routeViews.length > 1 && (
+        <div
+          role="group"
+          aria-label="Route view"
+          className="flex w-fit items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-1"
+        >
+          {routeViews.map((routeView) => {
+            const selected = routeView === activeView;
+            return (
+              <button
+                key={routeView}
+                type="button"
+                aria-pressed={selected}
+                onClick={() => changeView(routeView)}
+                className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
+                  selected
+                    ? "bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900"
+                    : "text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
+                }`}
+              >
+                {viewLabel(routeView)}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {activeView === "patient" ? (
+        <PatientPredictionView
+          route={route}
+          patient={patient}
+          envelope={envelope}
+          predictionStatus={entry.predictionStatus}
+          error={entry.error}
+          onRetry={runPrediction}
+        />
+      ) : (
+        <>
       <Card title={route.label}>
         <div className="mb-2 flex flex-wrap items-center gap-2 text-sm text-slate-500 dark:text-slate-400">
           <span>Patient:</span>
@@ -352,6 +427,8 @@ export function PredictionRouteView({
         <p className="text-[11px] leading-relaxed text-slate-400 dark:text-slate-500">
           {envelope.disclaimer}
         </p>
+      )}
+        </>
       )}
     </div>
   );

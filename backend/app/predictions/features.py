@@ -32,6 +32,30 @@ class FeatureOption(BaseModel):
         return stripped
 
 
+class PatientGuidance(BaseModel):
+    """Optional direction-specific patient text stored on one feature.
+
+    Each direction is independent and optional. Missing or empty text is
+    normalized to ``None`` and never prevents route startup or hides the
+    feature; the patient view omits the description element in that case.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    negative_contribution: str | None = None
+    positive_contribution: str | None = None
+
+    @field_validator("negative_contribution", "positive_contribution", mode="before")
+    @classmethod
+    def _normalize_optional_text(cls, value: Any) -> Any:
+        if value is None:
+            return None
+        if not isinstance(value, str):
+            return value
+        stripped = value.strip()
+        return stripped or None
+
+
 class FeatureSchema(BaseModel):
     """A route-specific feature specification.
 
@@ -57,6 +81,7 @@ class FeatureSchema(BaseModel):
     widget: Widget | None = None
     unit: str | None = None
     help: str | None = None
+    patient_guidance: PatientGuidance | None = None
 
     @field_validator("id", "label", mode="before")
     @classmethod

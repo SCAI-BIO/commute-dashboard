@@ -1,4 +1,5 @@
 import type {
+  FeatureSchema,
   OutputBlock,
   PatientRecord,
   PatientRouteInputs,
@@ -111,6 +112,179 @@ export const survivalRoute: PredictionRoute = {
   ],
   endpoints: {
     predict: "/api/prediction-routes/survival-demo/predict"
+  }
+};
+
+export const patientGuidanceFeatures: FeatureSchema[] = [
+  {
+    id: "alpha",
+    label: "Alpha",
+    dtype: "numeric",
+    default: 1,
+    min: 0,
+    max: 10,
+    patient_guidance: {
+      negative_contribution: "Alpha is associated with a lower demo score.",
+      positive_contribution: "Alpha is associated with a higher demo score."
+    }
+  },
+  {
+    id: "beta",
+    label: "Beta",
+    dtype: "numeric",
+    default: 1,
+    min: 0,
+    max: 10,
+    patient_guidance: {
+      negative_contribution: "Beta is associated with a lower demo score.",
+      positive_contribution: "Beta is associated with a higher demo score."
+    }
+  },
+  {
+    id: "gamma",
+    label: "Gamma",
+    dtype: "numeric",
+    default: 1,
+    min: 0,
+    max: 10,
+    patient_guidance: {
+      negative_contribution: "Gamma is associated with a lower demo score.",
+      positive_contribution: "Gamma is associated with a higher demo score."
+    }
+  },
+  {
+    id: "delta",
+    label: "Delta",
+    dtype: "numeric",
+    default: 1,
+    min: 0,
+    max: 10,
+    patient_guidance: {
+      negative_contribution: "Delta is associated with a lower demo score."
+    }
+  },
+  {
+    id: "epsilon",
+    label: "Epsilon",
+    dtype: "numeric",
+    default: 1,
+    min: 0,
+    max: 10,
+    patient_guidance: {
+      positive_contribution: "Epsilon is associated with a higher demo score."
+    }
+  },
+  {
+    id: "zeta",
+    label: "Zeta",
+    dtype: "numeric",
+    default: 1,
+    min: 0,
+    max: 10
+  },
+  {
+    id: "eta",
+    label: "Eta",
+    dtype: "numeric",
+    default: 1,
+    min: 0,
+    max: 10,
+    patient_guidance: {
+      negative_contribution: "Eta is associated with a lower demo score.",
+      positive_contribution: "Eta is associated with a higher demo score."
+    }
+  },
+  {
+    id: "theta",
+    label: "Theta",
+    dtype: "numeric",
+    default: 1,
+    min: 0,
+    max: 10,
+    patient_guidance: {
+      negative_contribution: "Theta is associated with a lower demo score.",
+      positive_contribution: "Theta is associated with a higher demo score."
+    }
+  },
+  {
+    id: "iota",
+    label: "Iota",
+    dtype: "numeric",
+    default: 1,
+    min: 0,
+    max: 10,
+    patient_guidance: {
+      negative_contribution: "Iota is associated with a lower demo score.",
+      positive_contribution: "Iota is associated with a higher demo score."
+    }
+  },
+  {
+    id: "kappa",
+    label: "Kappa",
+    dtype: "numeric",
+    default: 1,
+    min: 0,
+    max: 10,
+    patient_guidance: {
+      negative_contribution: "Kappa is associated with a lower demo score.",
+      positive_contribution: "Kappa is associated with a higher demo score."
+    }
+  }
+];
+
+/** A generic patient-facing route based on a score, with no classification output. */
+export const patientGuidanceRoute: PredictionRoute = {
+  id: "guidance-demo",
+  label: "Guidance demo",
+  description: "A generic route with optional per-feature patient guidance.",
+  views: ["medical", "patient"],
+  patient_view: {
+    introduction: "This is the route's plain-language introduction.",
+    result_explanation: "This route reports a demonstration score for your profile."
+  },
+  features: patientGuidanceFeatures,
+  outputs: [
+    {
+      type: "shap",
+      id: "score_shap",
+      label: "Score contributions",
+      required: true
+    },
+    { type: "score", id: "score", label: "Score", required: true }
+  ],
+  endpoints: {
+    predict: "/api/prediction-routes/guidance-demo/predict"
+  }
+};
+
+/** A non-risk-difference fixture: SHAP explains a predicted factual risk. */
+export const factualRiskRoute: PredictionRoute = {
+  id: "factual-risk-demo",
+  label: "Factual risk demo",
+  description: "A generic route whose SHAP output explains a predicted factual risk.",
+  views: ["medical", "patient"],
+  patient_view: {
+    introduction: "This introduction describes a predicted factual risk assessment.",
+    result_explanation:
+      "This route reports a predicted factual risk from the same fitted model."
+  },
+  features: patientGuidanceFeatures,
+  outputs: [
+    {
+      type: "classification",
+      id: "factual_risk",
+      label: "Predicted factual risk",
+      required: true
+    },
+    {
+      type: "shap",
+      id: "factual_shap",
+      label: "Factual-risk feature contributions",
+      required: true
+    }
+  ],
+  endpoints: {
+    predict: "/api/prediction-routes/factual-risk-demo/predict"
   }
 };
 

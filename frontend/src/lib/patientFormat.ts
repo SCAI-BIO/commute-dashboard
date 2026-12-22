@@ -45,3 +45,11 @@ export function formatTimestamp(timestamp: string): string {
 export function patientDisplayName(patient: PatientRecord): string {
   return `${patient.first_name} ${patient.last_name}`.trim();
 }
+
+/** First name for greetings, falling back to the display name when unavailable. */
+export function patientFirstName(patient: PatientRecord): string | null {
+  const first = patient.first_name?.trim();
+  if (first) return first;
+  const displayName = patientDisplayName(patient);
+  return displayName.length > 0 ? displayName : null;
+}

@@ -329,6 +329,84 @@ def test_configuration_can_register_another_route_without_code_changes() -> None
     ]
 
 
+def test_commute_demo_ships_complete_patient_view_content() -> None:
+    features = list(load_route_feature_set(DEFAULT_FEATURE_SET))
+
+    assert {feature.id for feature in features} == set(ROUTE_FEATURE_IDS)
+    guided_features = [feature for feature in features if feature.patient_guidance is not None]
+    assert guided_features
+    for feature in guided_features:
+        guidance = feature.patient_guidance
+        assert guidance is not None
+        assert guidance.negative_contribution, feature.id
+        assert guidance.positive_contribution, feature.id
+        assert guidance.negative_contribution != guidance.positive_contribution
+        assert "associated with" in guidance.negative_contribution.lower()
+        assert "associated with" in guidance.positive_contribution.lower()
+
+
+def test_discovery_includes_commute_patient_view_content_and_guidance() -> None:
+    response = client.get("/api/prediction-routes")
+
+    assert response.status_code == 200, response.text
+    route = response.json()["routes"][0]
+    assert route["views"] == ["medical", "patient"]
+    assert route["patient_view"]["introduction"].strip()
+    assert route["patient_view"]["result_explanation"].strip()
+    assert "NDD risk difference" in route["patient_view"]["result_explanation"]
+
+    assert {feature["id"] for feature in route["features"]} == set(ROUTE_FEATURE_IDS)
+    guided_features = [
+        feature for feature in route["features"] if "patient_guidance" in feature
+    ]
+    assert guided_features
+    for feature in guided_features:
+        guidance = feature["patient_guidance"]
+        assert guidance["negative_contribution"].strip()
+        assert guidance["positive_contribution"].strip()
+
+
+def test_demo_default_profile_populates_both_strengths_and_action_items() -> None:
+    discovery_response = client.get("/api/prediction-routes")
+    assert discovery_response.status_code == 200, discovery_response.text
+    guidance_by_id = {
+        feature["id"]: feature.get("patient_guidance") or {}
+        for feature in discovery_response.json()["routes"][0]["features"]
+    }
+    response = client.post(
+        f"/api/prediction-routes/{ROUTE_ID}/predict",
+        json={"features": _route_feature_defaults()},
+    )
+
+    assert response.status_code == 200, response.text
+    shap_entries = _outputs_by_id(response.json())["shap"]["value"]
+    strengths = sorted(
+        (
+            entry
+            for entry in shap_entries
+            if entry["shap_value"] < 0
+            and guidance_by_id[entry["feature_id"]].get("negative_contribution")
+        ),
+        key=lambda entry: (-abs(entry["shap_value"]), entry["feature_id"]),
+    )[:3]
+    action_items = sorted(
+        (
+            entry
+            for entry in shap_entries
+            if entry["shap_value"] > 0
+            and guidance_by_id[entry["feature_id"]].get("positive_contribution")
+        ),
+        key=lambda entry: (-entry["shap_value"], entry["feature_id"]),
+    )[:3]
+
+    assert len(strengths) == 3
+    assert len(action_items) == 3
+    for entry in strengths:
+        assert guidance_by_id[entry["feature_id"]]["negative_contribution"].strip()
+    for entry in action_items:
+        assert guidance_by_id[entry["feature_id"]]["positive_contribution"].strip()
+
+
 # ---------------------------------------------------------------------------
 # Discovery and HTTP envelopes
 # ---------------------------------------------------------------------------
