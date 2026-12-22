@@ -1,0 +1,269 @@
+{
+  "route_id": "commute-fraunhofer",
+  "description": "Route-scoped feature definitions for the COMMUTE Fraunhofer survival model. All 22 raw model inputs are configurable; exposed is used by the SHAP explainer only, and smoking_curr maps to the model's smoking_curr one-hot columns.",
+  "features": [
+    {
+      "id": "exposed",
+      "label": "COVID-19 Exposure",
+      "dtype": "categorical",
+      "default": 0,
+      "required": true,
+      "widget": "select",
+      "options": [
+        { "label": "No", "value": 0 },
+        { "label": "Yes", "value": 1 }
+      ]
+    },
+    {
+      "id": "age_at_index",
+      "label": "Age at index",
+      "dtype": "numeric",
+      "default": 840,
+      "min": 600,
+      "max": 1400,
+      "required": true,
+      "widget": "number",
+      "unit": "months"
+    },
+    {
+      "id": "sex",
+      "label": "Sex",
+      "dtype": "categorical",
+      "default": 0,
+      "required": true,
+      "widget": "select",
+      "options": [
+        { "label": "Female", "value": 0 },
+        { "label": "Male", "value": 1 }
+      ]
+    },
+    {
+      "id": "num_visits",
+      "label": "Number of visits",
+      "dtype": "numeric",
+      "default": 0,
+      "min": 0,
+      "max": 100,
+      "required": true,
+      "widget": "number",
+      "unit": "visits"
+    },
+    {
+      "id": "days_since_last_visit",
+      "label": "Days since last visit",
+      "dtype": "numeric",
+      "default": 0,
+      "min": 0,
+      "max": 365,
+      "required": true,
+      "widget": "number"
+    },
+    {
+      "id": "bmi",
+      "label": "Body Mass Index",
+      "dtype": "numeric",
+      "default": 0,
+      "min": 0,
+      "max": 100,
+      "required": true,
+      "widget": "number",
+      "unit": "kg/m²"
+    },
+    {
+      "id": "no2",
+      "label": "NO2 concentration",
+      "dtype": "numeric",
+      "default": 0,
+      "min": 0,
+      "max": 100,
+      "required": true,
+      "widget": "number",
+      "unit": "µg/m³"
+    },
+    {
+      "id": "sleep_duration",
+      "label": "Sleep duration",
+      "dtype": "numeric",
+      "default": 0,
+      "min": 0,
+      "max": 15,
+      "required": true,
+      "widget": "number",
+      "unit": "hours"
+    },
+    {
+      "id": "deprivation",
+      "label": "Deprivation index",
+      "dtype": "numeric",
+      "default": 0,
+      "min": 0,
+      "max": 100,
+      "required": true,
+      "widget": "number"
+    },
+    {
+      "id": "blood_pressure_diastolic",
+      "label": "Diastolic blood pressure",
+      "dtype": "numeric",
+      "default": 0,
+      "min": 0,
+      "max": 150,
+      "required": true,
+      "widget": "number",
+      "unit": "mmHg"
+    },
+    {
+      "id": "blood_pressure_systolic",
+      "label": "Systolic blood pressure",
+      "dtype": "numeric",
+      "default": 0,
+      "min": 0,
+      "max": 250,
+      "required": true,
+      "widget": "number",
+      "unit": "mmHg"
+    },
+    {
+      "id": "pm2510",
+      "label": "PM2.5/PM10 concentration",
+      "dtype": "numeric",
+      "default": 0,
+      "min": 0,
+      "max": 15,
+      "required": true,
+      "widget": "number",
+      "unit": "µg/m³"
+    },
+    {
+      "id": "diabetes",
+      "label": "History of diabetes",
+      "dtype": "categorical",
+      "default": 0,
+      "required": true,
+      "widget": "select",
+      "options": [
+        { "label": "Yes", "value": 1 },
+        { "label": "No", "value": 0 }
+      ]
+    },
+    {
+      "id": "hearing_impairment",
+      "label": "History of hearing impairment",
+      "dtype": "categorical",
+      "default": 0,
+      "required": true,
+      "widget": "select",
+      "options": [
+        { "label": "Yes", "value": 1 },
+        { "label": "No", "value": 0 }
+      ]
+    },
+    {
+      "id": "depression",
+      "label": "History of depression",
+      "dtype": "categorical",
+      "default": 0,
+      "required": true,
+      "widget": "select",
+      "options": [
+        { "label": "Yes", "value": 1 },
+        { "label": "No", "value": 0 }
+      ]
+    },
+    {
+      "id": "cardiovascular_disease",
+      "label": "History of cardiovascular disease",
+      "dtype": "categorical",
+      "default": 0,
+      "required": true,
+      "widget": "select",
+      "options": [
+        { "label": "Yes", "value": 1 },
+        { "label": "No", "value": 0 }
+      ]
+    },
+    {
+      "id": "obesity",
+      "label": "History of obesity",
+      "dtype": "categorical",
+      "default": 0,
+      "required": true,
+      "widget": "select",
+      "options": [
+        { "label": "Yes", "value": 1 },
+        { "label": "No", "value": 0 }
+      ]
+    },
+    {
+      "id": "income",
+      "label": "Income category",
+      "dtype": "categorical",
+      "default": 1,
+      "required": true,
+      "widget": "select",
+      "options": [
+        { "label": "Less than 18,000", "value": 1 },
+        { "label": "18,000 to 30,999", "value": 2 },
+        { "label": "31,000 to 51,999", "value": 3 },
+        { "label": "52,000 to 100,000", "value": 4 },
+        { "label": "Greater than 100,000", "value": 5 }
+      ]
+    },
+    {
+      "id": "sleep_insomnia",
+      "label": "Sleeplessness / insomnia",
+      "dtype": "categorical",
+      "default": 1,
+      "required": true,
+      "widget": "select",
+      "options": [
+        { "label": "Never/rarely", "value": 1 },
+        { "label": "Sometimes", "value": 2 },
+        { "label": "Usually", "value": 3 }
+      ]
+    },
+    {
+      "id": "smoking_curr",
+      "label": "Current tobacco smoking",
+      "dtype": "categorical",
+      "default": 1,
+      "required": true,
+      "widget": "select",
+      "options": [
+        { "label": "Yes, on most or all days", "value": 1 },
+        { "label": "Only occasionally", "value": 2 },
+        { "label": "No", "value": 0 }
+      ]
+    },
+    {
+      "id": "smoking_prev",
+      "label": "Past tobacco smoking",
+      "dtype": "categorical",
+      "default": 1,
+      "required": true,
+      "widget": "select",
+      "options": [
+        { "label": "Smoked on most or all days", "value": 1 },
+        { "label": "Smoked occasionally", "value": 2 },
+        { "label": "Just tried once or twice", "value": 3 },
+        { "label": "I have never smoked", "value": 4 }
+      ]
+    },
+    {
+      "id": "education",
+      "label": "Education level",
+      "dtype": "categorical",
+      "default": 1,
+      "required": true,
+      "widget": "select",
+      "options": [
+        { "label": "College or University degree", "value": 1 },
+        { "label": "A levels/AS levels or equivalent", "value": 2 },
+        { "label": "O levels/GCSEs or equivalent", "value": 3 },
+        { "label": "CSEs or equivalent", "value": 4 },
+        { "label": "NVQ or HND or HNC or equivalent", "value": 5 },
+        { "label": "Other professional qualifications eg: nursing, teaching", "value": 6 }
+      ]
+    }
+  ]
+}

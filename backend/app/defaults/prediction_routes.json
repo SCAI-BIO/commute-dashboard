@@ -22,6 +22,58 @@
         "predict": "30/minute",
         "explain": "10/minute; 100/day"
       }
+    },
+    {
+      "id": "commute-fraunhofer",
+      "label": "COMMUTE Fraunhofer model",
+      "description": "File-backed COMMUTE Fraunhofer survival model route executed in an isolated model environment. Model-derived estimates; not a validated clinical prediction.",
+      "enabled": true,
+      "discoverable": true,
+      "default": false,
+      "views": ["medical"],
+      "provider": "commute_fraunhofer",
+      "config": {
+        "model_dir": "commute-fraunhofer/second-wave",
+        "model_env_dir": "commute-fraunhofer",
+        "components": {
+          "imputer": "imputer.pkl",
+          "hte_learner": "hte_learner/pickle.pkl",
+          "explainer": "explainer.pkl",
+          "isolation_forest": "isolation_forest.pkl"
+        },
+        "feature_set": "commute_fraunhofer",
+        "estimand": "cif_diff",
+        "cause": 1,
+        "horizon": 601.2987772461456
+      },
+      "patient_inputs": {
+        "exposed": { "kind": "default", "value": 0 },
+        "age_at_index": { "kind": "default", "value": 840 },
+        "sex": { "kind": "default", "value": 0 },
+        "num_visits": { "kind": "default", "value": 0 },
+        "days_since_last_visit": { "kind": "default", "value": 0 },
+        "bmi": { "kind": "patient_feature", "id": "bmi" },
+        "no2": { "kind": "default", "value": 0 },
+        "sleep_duration": { "kind": "patient_feature", "id": "sleep_hours" },
+        "deprivation": { "kind": "default", "value": 0 },
+        "blood_pressure_diastolic": { "kind": "default", "value": 0 },
+        "blood_pressure_systolic": { "kind": "default", "value": 0 },
+        "pm2510": { "kind": "default", "value": 0 },
+        "diabetes": { "kind": "patient_feature", "id": "diabetes" },
+        "hearing_impairment": { "kind": "default", "value": 0 },
+        "depression": { "kind": "default", "value": 0 },
+        "cardiovascular_disease": { "kind": "patient_feature", "id": "cardiovascular_disease" },
+        "obesity": { "kind": "default", "value": 0 },
+        "income": { "kind": "default", "value": 1 },
+        "sleep_insomnia": { "kind": "default", "value": 1 },
+        "smoking_curr": { "kind": "default", "value": 1 },
+        "smoking_prev": { "kind": "default", "value": 1 },
+        "education": { "kind": "default", "value": 1 }
+      },
+      "patient_input_defaults": true,
+      "rate_limits": {
+        "predict": "30/minute"
+      }
     }
   ]
 }

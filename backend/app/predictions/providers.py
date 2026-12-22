@@ -59,9 +59,11 @@ def get_default_provider_registry() -> ProviderRegistry:
     if _default_registry is None:
         registry = ProviderRegistry()
         # Imported lazily so importing the core does not drag in model formats.
+        from .commute_fraunhofer_provider import CommuteFraunhoferProvider
         from .commute_ndd_provider import CommuteNddProvider
 
         registry.register(CommuteNddProvider())
+        registry.register(CommuteFraunhoferProvider())
         _default_registry = registry
     return _default_registry
 

@@ -300,7 +300,10 @@ def test_descriptor_id_must_match_route_config() -> None:
 def test_builtin_route_config_loads() -> None:
     config = load_prediction_routes_config(BACKEND_ROOT / "app" / "defaults" / "prediction_routes.json")
 
-    assert [route.id for route in config.routes] == ["commute-ndd-demo"]
+    assert [route.id for route in config.routes] == [
+        "commute-ndd-demo",
+        "commute-fraunhofer",
+    ]
 
     commute_route = config.routes[0]
     assert commute_route.provider == "commute_ndd"
@@ -308,6 +311,13 @@ def test_builtin_route_config_loads() -> None:
     assert commute_route.discoverable is True
     assert commute_route.patient_inputs == {}
     assert commute_route.patient_input_defaults is True
+
+    fraunhofer_route = config.routes[1]
+    assert fraunhofer_route.provider == "commute_fraunhofer"
+    assert fraunhofer_route.default is False
+    assert fraunhofer_route.views == ["medical"]
+    assert fraunhofer_route.discoverable is True
+    assert fraunhofer_route.patient_input_defaults is True
 
 
 def test_duplicate_route_ids_are_rejected() -> None:

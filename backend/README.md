@@ -399,6 +399,118 @@ respect to feature values: every request recomputes from the submitted values,
 echoes them in `features`, and keeps no per-route form state or prediction
 cache.
 
+### COMMUTE Fraunhofer route (isolated model environment)
+
+The built-in `commute-fraunhofer` route uses provider id `commute_fraunhofer`.
+It is enabled and discoverable but remains `default: false` and supports only
+`views: ["medical"]`. The route's configuration points at relative paths under
+`settings.models_dir` (`BACKEND_MODELS_DIR`):
+
+```json
+{
+  "model_dir": "commute-fraunhofer/second-wave",
+  "model_env_dir": "commute-fraunhofer",
+  "components": {
+    "imputer": "imputer.pkl",
+    "hte_learner": "hte_learner/pickle.pkl",
+    "explainer": "explainer.pkl",
+    "isolation_forest": "isolation_forest.pkl"
+  },
+  "feature_set": "commute_fraunhofer",
+  "estimand": "cif_diff",
+  "cause": 1,
+  "horizon": 601.2987772461456
+}
+```
+
+Expected local-only layout (never committed; only `backend/models/README.md` is
+tracked):
+
+```text
+backend/models/commute-fraunhofer/
+├── .venv/bin/python                 # Python 3.12 isolated model environment
+├── pyproject.toml
+├── uv.lock
+└── second-wave/
+    ├── imputer.pkl
+    ├── explainer.pkl
+    ├── isolation_forest.pkl
+    └── hte_learner/
+        ├── config.json
+        ├── fitted.json
+        └── pickle.pkl
+```
+
+The dashboard backend does **not** import `causurv`, `src`, `tausurv`,
+`missforest`, `xgboost`, or the model environment's scikit-learn/SHAP packages.
+`CommuteFraunhoferProvider` validates that the model directory, its
+`.venv/bin/python`, metadata files, and all four component files exist under
+`settings.models_dir`, then runs the tracked standalone worker
+`scripts/commute_fraunhofer_worker.py` with that Python interpreter. A JSON
+request carries trusted resolved artifact paths plus the submitted feature
+values; the worker returns JSON only. Artifact paths or model directories are
+never accepted from API requests.
+
+Missing artifacts, a missing model environment, or malformed metadata isolate
+only this route: it is omitted from discovery and its predict endpoint returns
+404, while `commute-ndd-demo` remains available and startup succeeds. A worker
+failure during prediction returns an actionable server error without affecting
+other routes.
+
+#### Features and model input order
+
+The route-scoped feature definitions live in
+`app/defaults/commute_fraunhofer_feature_definitions.json` and declare all 22
+raw route features. `hearing_impairment` and `smoking_curr` are included; the
+user-facing `smoking_curr` id maps to the model's `smoking_curr_1.0` and
+`smoking_curr_2.0` one-hot columns (reference value `0`). The worker reads
+`hte_learner/fitted.json` and `hte_learner/config.json`, validates the 32
+TLearner columns, and builds inputs in the exact orders the artifacts expect:
+
+- TLearner input: the 32 columns in `fitted.json` order (16 direct columns plus
+  one-hot children for `income`, `sleep_insomnia`, `smoking_curr`,
+  `smoking_prev`, and `education`, using reference value `1.0`, except
+  `smoking_curr` whose reference is `0`);
+- SHAP explainer input: `exposed` followed by those 32 columns (33 total);
+- IsolationForest input: its saved 9-column order (`age_at_index`, `sex`,
+  `diabetes`, `obesity`, `depression`, `cardiovascular_disease`, `bmi`,
+  `blood_pressure_systolic`, `blood_pressure_diastolic`).
+
+`imputer.pkl` is loaded and validated, but deliberately never invoked: its
+training `column_order` includes the training outcome columns `endpoint` and
+`time_to_endpoint`, which are not route inputs and must not be fabricated. The
+normal route requires complete configurable inputs or route defaults, so no
+imputation is needed at inference time.
+
+Patient input resolution (`patient_inputs` plus `patient_input_defaults: true`)
+maps only compatible canonical patient features: `bmi`, `diabetes`,
+`cardiovascular_disease`, and `sleep_hours` → `sleep_duration`. All other
+model inputs have explicit default sources. In particular `age_at_index` is in
+months while the canonical `age` feature is in years, and route `sex` uses
+model-specific option values (`0` female, `1` male) rather than the canonical
+`sex_at_birth` encoding, so neither is bridged directly in this issue.
+
+Outputs are `ite` (`cif_diff` estimate at the configured horizon with time/
+horizon metadata), `shap` (TreeExplainer contributions with one-hot children
+summed back to raw route feature ids and labels), and `anomaly` (boolean:
+`IsolationForest.predict(...) == -1`).
+
+#### Local smoke test
+
+With the trusted artifacts present locally, run the worker through the model
+environment:
+
+```bash
+cd /home/jbarking/COMMUTE/dashboard/commute-dashboard
+uv run --project backend/models/commute-fraunhofer \
+  python backend/scripts/smoke_commute_fraunhofer.py \
+  --model-dir backend/models/commute-fraunhofer/second-wave
+```
+
+Add `--feature income=3` (repeatable) to try a different profile. CI tests use
+mocked workers and fake files only; no test requires the model environment or
+real artifacts.
+
 ### Component loading
 
 Routes that need artifacts use `app.predictions.loaders` and

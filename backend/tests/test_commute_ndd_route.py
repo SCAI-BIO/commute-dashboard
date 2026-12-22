@@ -112,6 +112,9 @@ def _builtin_registry() -> PredictionRouteRegistry:
     config = load_prediction_routes_config(
         BACKEND_ROOT / "app" / "defaults" / "prediction_routes.json"
     )
+    # These tests exercise the demo route in isolation, independent of whether
+    # operator-supplied Fraunhofer artifacts happen to be present locally.
+    config.routes = [route for route in config.routes if route.id == ROUTE_ID]
     providers = ProviderRegistry()
     providers.register(CommuteNddProvider())
     return PredictionRouteRegistry(config, providers)
@@ -308,6 +311,7 @@ def test_configuration_can_register_another_route_without_code_changes() -> None
     config = load_prediction_routes_config(
         BACKEND_ROOT / "app" / "defaults" / "prediction_routes.json"
     )
+    config.routes = [route for route in config.routes if route.id == ROUTE_ID]
     config.routes.append(
         config.routes[0].model_copy(
             update={

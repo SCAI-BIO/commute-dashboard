@@ -23,6 +23,7 @@ RUN uv sync --frozen --no-dev \
     && uv cache clean
 
 COPY app ./app
+COPY scripts ./scripts
 
 # Operator-supplied model components. Kept in a separate layer after the app so
 # application changes do not invalidate it. Only local files are copied; committed
