@@ -19,6 +19,12 @@ function cardFor(title: string): HTMLElement {
   return card;
 }
 
+function itemLabels(title: string): (string | null | undefined)[] {
+  return within(cardFor(title))
+    .getAllByRole("listitem")
+    .map((item) => item.querySelector("p")?.textContent);
+}
+
 function shapEnvelope(
   route: PredictionRoute,
   entries: unknown[],
@@ -114,33 +120,82 @@ describe("PatientPredictionView", () => {
     expect(screen.queryByText("+0.4")).not.toBeInTheDocument();
   });
 
-  it("shows top three positive by shap_value and top three negative by absolute shap_value", () => {
+  it("styles Your Strengths green and Action Items red with matching headers, chips, and icons", () => {
     renderPatientView(
       patientGuidanceRoute,
       shapEnvelope(patientGuidanceRoute, [
-        { feature_id: "alpha", shap_value: 0.1 },
-        { feature_id: "beta", shap_value: 0.5 },
-        { feature_id: "gamma", shap_value: 0.3 },
-        { feature_id: "delta", shap_value: 0.4 },
-        { feature_id: "epsilon", shap_value: -0.2 },
-        { feature_id: "zeta", shap_value: -0.6 },
-        { feature_id: "eta", shap_value: -0.4 },
-        { feature_id: "theta", shap_value: -0.5 }
+        { feature_id: "alpha", shap_value: 0.2 },
+        { feature_id: "beta", shap_value: -0.2 }
       ])
     );
 
-    const strengthItems = within(cardFor("Your Strengths")).getAllByRole("listitem");
-    expect(strengthItems.map((item) => item.querySelector("p")?.textContent)).toEqual([
-      "Zeta",
-      "Theta",
-      "Eta"
-    ]);
-    const actionItems = within(cardFor("Action Items")).getAllByRole("listitem");
-    expect(actionItems.map((item) => item.querySelector("p")?.textContent)).toEqual([
-      "Beta",
-      "Delta",
-      "Gamma"
-    ]);
+    const strengths = cardFor("Your Strengths");
+    const strengthsHeader = strengths.querySelector("header");
+    const strengthsChip = strengths.querySelector("li > span");
+    expect(strengthsHeader).toHaveClass(
+      "bg-emerald-100",
+      "text-emerald-800",
+      "dark:bg-emerald-900/50",
+      "dark:text-emerald-200"
+    );
+    expect(strengthsHeader?.querySelector("svg")).toHaveClass(
+      "text-emerald-800",
+      "dark:text-emerald-300"
+    );
+    expect(strengthsChip).toHaveClass(
+      "bg-emerald-100",
+      "text-emerald-800",
+      "dark:bg-emerald-900/50",
+      "dark:text-emerald-200"
+    );
+    expect(strengthsChip?.querySelector("svg")).toBeInTheDocument();
+
+    const actionItems = cardFor("Action Items");
+    const actionHeader = actionItems.querySelector("header");
+    const actionChip = actionItems.querySelector("li > span");
+    expect(actionHeader).toHaveClass(
+      "bg-red-300/70",
+      "text-red-900",
+      "dark:bg-red-900/50",
+      "dark:text-red-200"
+    );
+    expect(actionHeader?.querySelector("svg")).toHaveClass(
+      "text-red-900",
+      "dark:text-red-300"
+    );
+    expect(actionChip).toHaveClass(
+      "bg-red-300/70",
+      "text-red-900",
+      "dark:bg-red-900/50",
+      "dark:text-red-200"
+    );
+    expect(actionChip?.querySelector("svg")).toBeInTheDocument();
+  });
+
+  it("filters out ineligible entries before applying the top-three limits", () => {
+    renderPatientView(
+      patientGuidanceRoute,
+      shapEnvelope(patientGuidanceRoute, [
+        // Winning positive values, but missing positive guidance.
+        { feature_id: "delta", shap_value: 0.9 },
+        { feature_id: "zeta", shap_value: 0.8 },
+        // Eligible top three positives.
+        { feature_id: "beta", shap_value: 0.5 },
+        { feature_id: "gamma", shap_value: 0.3 },
+        { feature_id: "iota", shap_value: 0.2 },
+        // Eligible but below the top-three limit.
+        { feature_id: "kappa", shap_value: 0.1 },
+        // Winning negative magnitude, but missing negative guidance.
+        { feature_id: "epsilon", shap_value: -0.6 },
+        // Eligible negative entries.
+        { feature_id: "theta", shap_value: -0.5 },
+        { feature_id: "eta", shap_value: -0.4 },
+        { feature_id: "alpha", shap_value: -0.3 }
+      ])
+    );
+
+    expect(itemLabels("Your Strengths")).toEqual(["Theta", "Eta", "Alpha"]);
+    expect(itemLabels("Action Items")).toEqual(["Beta", "Gamma", "Iota"]);
   });
 
   it("uses the shap_value sign over a conflicting direction field and excludes zero values", () => {
@@ -174,9 +229,7 @@ describe("PatientPredictionView", () => {
         "Alpha is associated with a higher demo score."
       )
     ).toBeInTheDocument();
-    expect(
-      within(cardFor("Your Strengths")).getByText("Beta")
-    ).toBeInTheDocument();
+    expect(within(cardFor("Your Strengths")).getByText("Beta")).toBeInTheDocument();
     expect(
       within(cardFor("Your Strengths")).getByText(
         "Beta is associated with a lower demo score."
@@ -186,7 +239,7 @@ describe("PatientPredictionView", () => {
     expect(screen.queryByText("Zero")).not.toBeInTheDocument();
   });
 
-  it("breaks ties deterministically by feature id", () => {
+  it("breaks ties deterministically by feature id after guidance filtering", () => {
     renderPatientView(
       patientGuidanceRoute,
       shapEnvelope(patientGuidanceRoute, [
@@ -195,73 +248,78 @@ describe("PatientPredictionView", () => {
         { feature_id: "gamma", shap_value: 0.2 },
         { feature_id: "beta", shap_value: 0.2 },
         { feature_id: "zeta", shap_value: -0.2 },
-        { feature_id: "delta", shap_value: -0.2 },
         { feature_id: "epsilon", shap_value: -0.2 },
-        { feature_id: "eta", shap_value: -0.2 }
+        { feature_id: "delta", shap_value: -0.2 },
+        { feature_id: "eta", shap_value: -0.2 },
+        { feature_id: "iota", shap_value: -0.2 },
+        { feature_id: "kappa", shap_value: -0.2 }
       ])
     );
 
-    const strengthItems = within(cardFor("Your Strengths")).getAllByRole("listitem");
-    expect(strengthItems.map((item) => item.querySelector("p")?.textContent)).toEqual([
-      "Delta",
-      "Epsilon",
-      "Eta"
-    ]);
-    const actionItems = within(cardFor("Action Items")).getAllByRole("listitem");
-    expect(actionItems.map((item) => item.querySelector("p")?.textContent)).toEqual([
-      "Alpha",
-      "Beta",
-      "Gamma"
-    ]);
+    expect(itemLabels("Your Strengths")).toEqual(["Delta", "Eta", "Iota"]);
+    expect(itemLabels("Action Items")).toEqual(["Alpha", "Beta", "Gamma"]);
   });
 
-  it("still lists features with missing direction-specific text and omits the description element", () => {
+  it("excludes features lacking direction-specific text from the affected card only", () => {
     renderPatientView(
       patientGuidanceRoute,
       shapEnvelope(patientGuidanceRoute, [
-        {
-          feature_id: "delta",
-          selected_value_label: "Delta value",
-          shap_value: 0.2
-        },
-        {
-          feature_id: "epsilon",
-          selected_value_label: "Epsilon value",
-          shap_value: -0.2
-        },
-        {
-          feature_id: "zeta",
-          selected_value_label: "Zeta value",
-          shap_value: 0.3
-        }
+        { feature_id: "alpha", shap_value: 0.2 },
+        { feature_id: "beta", shap_value: -0.1 },
+        // Negative-only guidance cannot place this feature under Action Items.
+        { feature_id: "delta", selected_value_label: "Delta value", shap_value: 0.3 },
+        // Positive-only guidance cannot place this feature under Your Strengths.
+        { feature_id: "epsilon", selected_value_label: "Epsilon value", shap_value: -0.2 },
+        // No guidance means the feature appears in neither card.
+        { feature_id: "zeta", selected_value_label: "Zeta value", shap_value: 0.4 }
       ])
     );
 
-    const actionItems = cardFor("Action Items");
-    const deltaItem = within(actionItems)
-      .getByText("Delta")
-      .closest("li") as HTMLElement;
-    expect(within(deltaItem).getByText("Delta value")).toBeInTheDocument();
-    expect(
-      within(actionItems).queryByText("Delta is associated with a lower demo score.")
-    ).not.toBeInTheDocument();
-    expect(deltaItem.querySelectorAll("p")).toHaveLength(2);
-
-    const zetaItem = within(actionItems)
-      .getByText("Zeta")
-      .closest("li") as HTMLElement;
-    expect(within(zetaItem).getByText("Zeta value")).toBeInTheDocument();
-    expect(zetaItem.querySelectorAll("p")).toHaveLength(2);
-
     const strengths = cardFor("Your Strengths");
-    const epsilonItem = within(strengths)
-      .getByText("Epsilon")
-      .closest("li") as HTMLElement;
-    expect(within(epsilonItem).getByText("Epsilon value")).toBeInTheDocument();
+    const actionItems = cardFor("Action Items");
+    expect(within(strengths).getByText("Beta")).toBeInTheDocument();
+    expect(within(strengths).queryByText("Epsilon")).not.toBeInTheDocument();
+    expect(within(strengths).queryByText("Zeta")).not.toBeInTheDocument();
+    expect(within(actionItems).getByText("Alpha")).toBeInTheDocument();
+    expect(within(actionItems).queryByText("Delta")).not.toBeInTheDocument();
+    expect(within(actionItems).queryByText("Zeta")).not.toBeInTheDocument();
+    expect(screen.queryByText("Delta")).not.toBeInTheDocument();
+    expect(screen.queryByText("Epsilon")).not.toBeInTheDocument();
+    expect(screen.queryByText("Zeta")).not.toBeInTheDocument();
+
+    // No description-less cards or placeholders are rendered.
+    const items = [
+      ...strengths.querySelectorAll("li"),
+      ...actionItems.querySelectorAll("li")
+    ];
+    expect(items).toHaveLength(2);
+    for (const item of items) {
+      expect(item.textContent).toMatch(/associated with/i);
+      expect(item.querySelectorAll("p")).toHaveLength(2);
+    }
+  });
+
+  it("allows a one-direction feature in its matching card", () => {
+    renderPatientView(
+      patientGuidanceRoute,
+      shapEnvelope(patientGuidanceRoute, [
+        { feature_id: "delta", shap_value: -0.2 },
+        { feature_id: "epsilon", shap_value: 0.2 }
+      ])
+    );
+
+    expect(within(cardFor("Your Strengths")).getByText("Delta")).toBeInTheDocument();
     expect(
-      within(strengths).queryByText("Epsilon is associated with a higher demo score.")
-    ).not.toBeInTheDocument();
-    expect(epsilonItem.querySelectorAll("p")).toHaveLength(2);
+      within(cardFor("Your Strengths")).getByText(
+        "Delta is associated with a lower demo score."
+      )
+    ).toBeInTheDocument();
+    expect(within(cardFor("Action Items")).getByText("Epsilon")).toBeInTheDocument();
+    expect(
+      within(cardFor("Action Items")).getByText(
+        "Epsilon is associated with a higher demo score."
+      )
+    ).toBeInTheDocument();
   });
 
   it("falls back safely when the patient first name is unavailable", () => {
@@ -287,7 +345,7 @@ describe("PatientPredictionView", () => {
     expect(screen.getByRole("heading", { name: "Welcome." })).toBeInTheDocument();
   });
 
-  it("shows the explicit empty state only when there are no positive or negative entries", () => {
+  it("shows the explicit empty state only when no eligible entries remain", () => {
     const { unmount } = renderPatientView(
       patientGuidanceRoute,
       shapEnvelope(patientGuidanceRoute, [
@@ -298,6 +356,20 @@ describe("PatientPredictionView", () => {
 
     expect(screen.getByText("No factors identified.")).toBeInTheDocument();
     unmount();
+
+    const filteredOut = renderPatientView(
+      patientGuidanceRoute,
+      shapEnvelope(patientGuidanceRoute, [
+        { feature_id: "delta", shap_value: 0.2 },
+        { feature_id: "epsilon", shap_value: -0.2 },
+        { feature_id: "zeta", shap_value: 0.3 }
+      ])
+    );
+    expect(screen.getByText("No factors identified.")).toBeInTheDocument();
+    expect(screen.queryByText("Delta")).not.toBeInTheDocument();
+    expect(screen.queryByText("Epsilon")).not.toBeInTheDocument();
+    expect(screen.queryByText("Zeta")).not.toBeInTheDocument();
+    filteredOut.unmount();
 
     renderPatientView(
       patientGuidanceRoute,

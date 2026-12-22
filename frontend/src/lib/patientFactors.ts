@@ -10,7 +10,7 @@ export type PatientFactor = {
   featureId: string;
   label: string;
   valueLabel: string | null;
-  description: string | null;
+  description: string;
   shapValue: number;
 };
 
@@ -72,12 +72,14 @@ function factorFromEntry(
     cleanText(record.label) ??
     featureId;
   const direction = shapValue < 0 ? "negative_contribution" : "positive_contribution";
+  const description = guidanceForFeature(route, featureId, direction);
+  if (!description) return null;
 
   return {
     featureId,
     label,
     valueLabel: cleanText(record.selected_value_label),
-    description: guidanceForFeature(route, featureId, direction),
+    description,
     shapValue
   };
 }
@@ -91,6 +93,8 @@ function compareFeatureIds(a: PatientFactor, b: PatientFactor): number {
 /**
  * Derive the top three strengths and action items from the route's SHAP block.
  * Direction comes only from the sign of `shap_value`; zero values are excluded.
+ * Features lacking the direction-specific guidance text are filtered out
+ * before the top-three limit is applied.
  */
 export function derivePatientFactors(
   route: PredictionRoute,

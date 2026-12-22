@@ -79,6 +79,10 @@ ROUTE_FEATURE_IDS = tuple(
     for feature_id in COMMUTE_FEATURE_COLUMNS
     if feature_id not in MODELED_COVID_EXPOSURE
 )
+NON_MODIFIABLE_FEATURE_IDS = frozenset({"age", "sex_at_birth"})
+ACTIONABLE_FEATURE_IDS = tuple(
+    feature_id for feature_id in ROUTE_FEATURE_IDS if feature_id not in NON_MODIFIABLE_FEATURE_IDS
+)
 
 
 client = TestClient(app)
@@ -330,14 +334,17 @@ def test_configuration_can_register_another_route_without_code_changes() -> None
 
 
 def test_commute_demo_ships_complete_patient_view_content() -> None:
-    features = load_route_feature_set(DEFAULT_FEATURE_SET)
+    features = {feature.id: feature for feature in load_route_feature_set(DEFAULT_FEATURE_SET)}
 
-    assert len(features) == 14
-    for feature in features:
-        guidance = feature.patient_guidance
-        assert guidance is not None, feature.id
-        assert guidance.negative_contribution, feature.id
-        assert guidance.positive_contribution, feature.id
+    assert set(features) == set(ROUTE_FEATURE_IDS)
+    for feature_id in NON_MODIFIABLE_FEATURE_IDS:
+        assert features[feature_id].patient_guidance is None, feature_id
+    assert len(ACTIONABLE_FEATURE_IDS) == 12
+    for feature_id in ACTIONABLE_FEATURE_IDS:
+        guidance = features[feature_id].patient_guidance
+        assert guidance is not None, feature_id
+        assert guidance.negative_contribution, feature_id
+        assert guidance.positive_contribution, feature_id
         assert guidance.negative_contribution != guidance.positive_contribution
         assert "associated with" in guidance.negative_contribution.lower()
         assert "associated with" in guidance.positive_contribution.lower()
@@ -355,13 +362,21 @@ def test_discovery_includes_commute_patient_view_content_and_guidance() -> None:
 
     features = {feature["id"]: feature for feature in route["features"]}
     assert set(features) == set(ROUTE_FEATURE_IDS)
-    for feature in features.values():
-        guidance = feature["patient_guidance"]
+    for feature_id in NON_MODIFIABLE_FEATURE_IDS:
+        assert "patient_guidance" not in features[feature_id], feature_id
+    for feature_id in ACTIONABLE_FEATURE_IDS:
+        guidance = features[feature_id]["patient_guidance"]
         assert guidance["negative_contribution"].strip()
         assert guidance["positive_contribution"].strip()
 
 
 def test_demo_default_profile_populates_both_strengths_and_action_items() -> None:
+    discovery_response = client.get("/api/prediction-routes")
+    assert discovery_response.status_code == 200, discovery_response.text
+    guidance_by_id = {
+        feature["id"]: feature.get("patient_guidance") or {}
+        for feature in discovery_response.json()["routes"][0]["features"]
+    }
     response = client.post(
         f"/api/prediction-routes/{ROUTE_ID}/predict",
         json={"features": _route_feature_defaults()},
@@ -369,8 +384,29 @@ def test_demo_default_profile_populates_both_strengths_and_action_items() -> Non
 
     assert response.status_code == 200, response.text
     shap_entries = _outputs_by_id(response.json())["shap"]["value"]
-    assert any(entry["shap_value"] > 0 for entry in shap_entries)
-    assert any(entry["shap_value"] < 0 for entry in shap_entries)
+    strengths = sorted(
+        (
+            entry
+            for entry in shap_entries
+            if entry["shap_value"] < 0
+            and guidance_by_id[entry["feature_id"]].get("negative_contribution")
+        ),
+        key=lambda entry: (-abs(entry["shap_value"]), entry["feature_id"]),
+    )[:3]
+    action_items = sorted(
+        (
+            entry
+            for entry in shap_entries
+            if entry["shap_value"] > 0
+            and guidance_by_id[entry["feature_id"]].get("positive_contribution")
+        ),
+        key=lambda entry: (-entry["shap_value"], entry["feature_id"]),
+    )[:3]
+
+    assert len(strengths) == 3
+    assert len(action_items) == 3
+    assert {entry["feature_id"] for entry in strengths}.isdisjoint(NON_MODIFIABLE_FEATURE_IDS)
+    assert {entry["feature_id"] for entry in action_items}.isdisjoint(NON_MODIFIABLE_FEATURE_IDS)
 
 
 # ---------------------------------------------------------------------------

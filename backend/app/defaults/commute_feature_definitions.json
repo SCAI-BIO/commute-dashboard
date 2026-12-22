@@ -12,11 +12,7 @@
       "max": 100,
       "step": 1,
       "widget": "number",
-      "unit": "years",
-      "patient_guidance": {
-        "negative_contribution": "Your age is associated with a lower estimated NDD risk difference in this demonstration model.",
-        "positive_contribution": "Your age is associated with a higher estimated NDD risk difference in this demonstration model. Age is something you cannot change, and this result is only a model-based estimate."
-      }
+      "unit": "years"
     },
     {
       "id": "sex_at_birth",
@@ -29,11 +25,7 @@
         { "label": "Male", "value": 0 },
         { "label": "Female", "value": 1 },
         { "label": "Other", "value": 2 }
-      ],
-      "patient_guidance": {
-        "negative_contribution": "Your recorded sex at birth is associated with a lower estimated NDD risk difference in this demonstration model.",
-        "positive_contribution": "Your recorded sex at birth is associated with a higher estimated NDD risk difference in this demonstration model. This is a statistical association, not a personal risk verdict."
-      }
+      ]
     },
     {
       "id": "diabetes",

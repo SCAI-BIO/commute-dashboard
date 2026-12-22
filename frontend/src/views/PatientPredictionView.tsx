@@ -75,8 +75,8 @@ export function PatientPredictionView({
 
       {hasAnyFactors ? (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <PatientFactorCard title="Your Strengths" factors={strengths} />
-          <PatientFactorCard title="Action Items" factors={actionItems} />
+          <PatientFactorCard tone="strength" factors={strengths} />
+          <PatientFactorCard tone="action" factors={actionItems} />
         </div>
       ) : (
         envelope !== null && (

@@ -336,14 +336,24 @@ list. Each direction is independent and optional:
 ```
 
 Discovery carries each feature's `patient_guidance` block. Missing, partial, or
-empty guidance does not fail startup and never hides the feature; the patient
-view still lists the feature label/value and omits its description element.
+empty guidance does not fail startup and still leaves the feature in discovery,
+but the patient view excludes a feature from a card when that direction's text
+is missing, before applying the top-three limit. A feature without
+`negative_contribution` never appears under “Your Strengths”; it may still
+appear under “Action Items” if it has a positive contribution and
+`positive_contribution`. Likewise, a feature without `positive_contribution`
+never appears under “Action Items”, and a feature with neither text appears in
+neither card. No placeholder or description-less card is rendered.
 The patient view finds the route's `shap` output by output type/id, derives
 direction only from the sign of `shap_value` (negative → strengths using
 `negative_contribution`; positive → action items using
 `positive_contribution`; zero excluded), and does not require a
-`risk_difference` output or classification block. The COMMUTE demo ships both
-views with both direction texts for all 14 patient-facing features.
+`risk_difference` output or classification block. “Your Strengths” uses green
+card styling and “Action Items” uses red card styling, matching the legacy
+patient-view visual language. The COMMUTE demo ships both views with both
+direction texts for every actionable feature; the non-modifiable `age` and
+`sex_at_birth` features intentionally have no guidance, so they are excluded
+from both patient cards.
 
 ### Provider API
 

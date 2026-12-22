@@ -205,6 +205,30 @@ export const patientGuidanceFeatures: FeatureSchema[] = [
       negative_contribution: "Theta is associated with a lower demo score.",
       positive_contribution: "Theta is associated with a higher demo score."
     }
+  },
+  {
+    id: "iota",
+    label: "Iota",
+    dtype: "numeric",
+    default: 1,
+    min: 0,
+    max: 10,
+    patient_guidance: {
+      negative_contribution: "Iota is associated with a lower demo score.",
+      positive_contribution: "Iota is associated with a higher demo score."
+    }
+  },
+  {
+    id: "kappa",
+    label: "Kappa",
+    dtype: "numeric",
+    default: 1,
+    min: 0,
+    max: 10,
+    patient_guidance: {
+      negative_contribution: "Kappa is associated with a lower demo score.",
+      positive_contribution: "Kappa is associated with a higher demo score."
+    }
   }
 ];
 
