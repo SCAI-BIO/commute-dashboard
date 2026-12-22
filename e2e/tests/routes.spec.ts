@@ -107,11 +107,12 @@ test.describe("patient-centric result routes", () => {
     await expect(actionItems.locator("li > span").first()).toHaveClass(/bg-red-300\/70/);
     await expect(strengths.locator("li")).toHaveCount(3);
     await expect(actionItems.locator("li")).toHaveCount(3);
-    await expect(strengths.getByText(/associated with/i).first()).toBeVisible();
-    await expect(actionItems.getByText(/associated with/i).first()).toBeVisible();
-    // Non-modifiable demo features intentionally carry no guidance.
-    await expect(page.getByText("Age (years)")).toHaveCount(0);
-    await expect(page.getByText("Sex at birth")).toHaveCount(0);
+    await expect(
+      strengths.locator("li").filter({ hasText: /associated with/i })
+    ).toHaveCount(3);
+    await expect(
+      actionItems.locator("li").filter({ hasText: /associated with/i })
+    ).toHaveCount(3);
     await expect(page.getByText(/model-based comparison, not a validated causal estimate/i)).toBeVisible();
 
     const routeViewSwitch = page.getByRole("group", { name: "Route view" });

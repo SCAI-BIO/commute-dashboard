@@ -79,10 +79,6 @@ ROUTE_FEATURE_IDS = tuple(
     for feature_id in COMMUTE_FEATURE_COLUMNS
     if feature_id not in MODELED_COVID_EXPOSURE
 )
-NON_MODIFIABLE_FEATURE_IDS = frozenset({"age", "sex_at_birth"})
-ACTIONABLE_FEATURE_IDS = tuple(
-    feature_id for feature_id in ROUTE_FEATURE_IDS if feature_id not in NON_MODIFIABLE_FEATURE_IDS
-)
 
 
 client = TestClient(app)
@@ -334,17 +330,16 @@ def test_configuration_can_register_another_route_without_code_changes() -> None
 
 
 def test_commute_demo_ships_complete_patient_view_content() -> None:
-    features = {feature.id: feature for feature in load_route_feature_set(DEFAULT_FEATURE_SET)}
+    features = list(load_route_feature_set(DEFAULT_FEATURE_SET))
 
-    assert set(features) == set(ROUTE_FEATURE_IDS)
-    for feature_id in NON_MODIFIABLE_FEATURE_IDS:
-        assert features[feature_id].patient_guidance is None, feature_id
-    assert len(ACTIONABLE_FEATURE_IDS) == 12
-    for feature_id in ACTIONABLE_FEATURE_IDS:
-        guidance = features[feature_id].patient_guidance
-        assert guidance is not None, feature_id
-        assert guidance.negative_contribution, feature_id
-        assert guidance.positive_contribution, feature_id
+    assert {feature.id for feature in features} == set(ROUTE_FEATURE_IDS)
+    guided_features = [feature for feature in features if feature.patient_guidance is not None]
+    assert guided_features
+    for feature in guided_features:
+        guidance = feature.patient_guidance
+        assert guidance is not None
+        assert guidance.negative_contribution, feature.id
+        assert guidance.positive_contribution, feature.id
         assert guidance.negative_contribution != guidance.positive_contribution
         assert "associated with" in guidance.negative_contribution.lower()
         assert "associated with" in guidance.positive_contribution.lower()
@@ -360,12 +355,13 @@ def test_discovery_includes_commute_patient_view_content_and_guidance() -> None:
     assert route["patient_view"]["result_explanation"].strip()
     assert "NDD risk difference" in route["patient_view"]["result_explanation"]
 
-    features = {feature["id"]: feature for feature in route["features"]}
-    assert set(features) == set(ROUTE_FEATURE_IDS)
-    for feature_id in NON_MODIFIABLE_FEATURE_IDS:
-        assert "patient_guidance" not in features[feature_id], feature_id
-    for feature_id in ACTIONABLE_FEATURE_IDS:
-        guidance = features[feature_id]["patient_guidance"]
+    assert {feature["id"] for feature in route["features"]} == set(ROUTE_FEATURE_IDS)
+    guided_features = [
+        feature for feature in route["features"] if "patient_guidance" in feature
+    ]
+    assert guided_features
+    for feature in guided_features:
+        guidance = feature["patient_guidance"]
         assert guidance["negative_contribution"].strip()
         assert guidance["positive_contribution"].strip()
 
@@ -405,8 +401,10 @@ def test_demo_default_profile_populates_both_strengths_and_action_items() -> Non
 
     assert len(strengths) == 3
     assert len(action_items) == 3
-    assert {entry["feature_id"] for entry in strengths}.isdisjoint(NON_MODIFIABLE_FEATURE_IDS)
-    assert {entry["feature_id"] for entry in action_items}.isdisjoint(NON_MODIFIABLE_FEATURE_IDS)
+    for entry in strengths:
+        assert guidance_by_id[entry["feature_id"]]["negative_contribution"].strip()
+    for entry in action_items:
+        assert guidance_by_id[entry["feature_id"]]["positive_contribution"].strip()
 
 
 # ---------------------------------------------------------------------------

@@ -351,9 +351,10 @@ direction only from the sign of `shap_value` (negative → strengths using
 `risk_difference` output or classification block. “Your Strengths” uses green
 card styling and “Action Items” uses red card styling, matching the legacy
 patient-view visual language. The COMMUTE demo ships both views with both
-direction texts for every actionable feature; the non-modifiable `age` and
-`sex_at_birth` features intentionally have no guidance, so they are excluded
-from both patient cards.
+direction texts for every feature that defines a `patient_guidance` block;
+features that should not appear in patient cards simply omit
+`patient_guidance` in the demo feature config, so exclusion is driven only by
+the missing direction text.
 
 ### Provider API
 
