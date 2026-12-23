@@ -300,7 +300,7 @@ def test_descriptor_id_must_match_route_config() -> None:
 def test_builtin_route_config_loads() -> None:
     config = load_prediction_routes_config(BACKEND_ROOT / "app" / "defaults" / "prediction_routes.json")
 
-    assert [route.id for route in config.routes] == ["commute-ndd-demo"]
+    assert [route.id for route in config.routes] == ["commute-ndd-demo", "predictom"]
 
     commute_route = config.routes[0]
     assert commute_route.provider == "commute_ndd"

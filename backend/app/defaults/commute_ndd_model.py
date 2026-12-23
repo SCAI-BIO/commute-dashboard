@@ -1,16 +1,15 @@
-"""In-process synthetic NDD risk-difference model for the COMMUTE demo.
+"""In-process synthetic NDD risk model for the COMMUTE demo.
 
 The adapter owns one classifier, one SHAP explainer, and one anomaly detector.
 It is a demonstration placeholder: it is not a validated COMMUTE WP3 model and
-the risk difference is a model-based comparison, not a causal estimate.
+the predicted risk is synthetic and model-derived, not a clinical estimate.
 
 The model is fitted lazily once per parameter set, cached for the process
 lifetime, and protected by a lock. ``reset_commute_ndd_model()`` clears the
 cache for tests and for operators who want to observe a fresh fit.
 
-The public route accepts only the 14 non-exposure features. The two COVID-19
-exposure columns stay in the synthetic model so every patient can receive a
-documented fixed modeled-exposure versus not-exposed comparison.
+All model columns are patient-facing route features. The demo route uses the
+same canonical patient feature set needed by the PREDICTOM route.
 """
 
 from __future__ import annotations
@@ -32,28 +31,12 @@ from .commute_ndd_data import (
 )
 
 
-COVID_FEATURE_IDS = ("covid_infection_severity", "months_since_covid")
-# The route no longer accepts patient-reported exposure values. The demo uses a
-# documented fixed exposure for the "with COVID-19" side of the counterfactual;
-# the baseline side remains zero/zero.
-MODELED_COVID_EXPOSURE = {
-    "covid_infection_severity": 3,
-    "months_since_covid": 12,
-}
-MODELED_COVID_EXPOSURE_DESCRIPTION = (
-    "Fixed demonstration assumption: severe/hospitalized COVID-19 infection "
-    "12 months ago. It is not a patient-reported severity."
-)
-COVID_COUNTERFACTUAL_VALUES = {
-    "covid_infection_severity": 0,
-    "months_since_covid": 0,
-}
-
 DEFAULT_N_SAMPLES = 800
 DEFAULT_N_ESTIMATORS = 100
 DEFAULT_CONTAMINATION = 0.05
 SHAP_BACKGROUND_ROWS = 60
 SHAP_SUM_TOLERANCE = 1e-4
+RISK_ELEVATED_AT = 0.5
 
 
 class CommuteNddModel:
@@ -167,45 +150,14 @@ class CommuteNddModel:
         frame = self._as_frame(features)
         return float(self.classifier.predict_proba(frame)[0, 1])
 
-    def modeled_covid_profile(self, features: Any) -> dict[str, Any]:
-        """Return a full model profile using the fixed modeled exposure.
+    def expected_value(self) -> float:
+        """Return the SHAP explainer's background expected risk, if available."""
 
-        Route inputs intentionally omit the two COVID-19 exposure columns. The
-        demo still evaluates the same fitted model with a documented fixed
-        exposure so every patient gets a counterfactual comparison.
-        """
-
-        profile = (
-            dict(features)
-            if isinstance(features, Mapping)
-            else self._as_frame(features).iloc[0].to_dict()
-        )
-        profile.update(MODELED_COVID_EXPOSURE)
-        return self._as_frame(profile).iloc[0].to_dict()
-
-    def counterfactual_features(self, features: Any) -> dict[str, Any]:
-        """Return the profile with both COVID-19 features set to their baseline."""
-
-        frame = self._as_frame(features)
-        counterfactual = frame.iloc[0].to_dict()
-        counterfactual.update(COVID_COUNTERFACTUAL_VALUES)
-        return counterfactual
-
-    def predict_counterfactual(self, features: Any) -> float:
-        """Return the same model's risk at the not-exposed baseline."""
-
-        return self.predict_proba(self.counterfactual_features(features))
-
-    def risk_difference(self, features: Any) -> dict[str, float]:
-        """Return the modeled-exposure, baseline, and difference risks."""
-
-        risk_with_covid = self.predict_proba(features)
-        risk_without_covid = self.predict_counterfactual(features)
-        return {
-            "risk_with_covid": risk_with_covid,
-            "risk_without_covid": risk_without_covid,
-            "risk_difference": risk_with_covid - risk_without_covid,
-        }
+        raw = self.shap_explainer.expected_value
+        values = np.asarray(raw, dtype=float).reshape(-1)
+        if values.size == 0:
+            raise ValueError("SHAP explainer did not expose an expected value.")
+        return float(values[-1])
 
     def get_shap_values(self, features: Any) -> np.ndarray:
         """Return per-feature SHAP contributions for one profile."""
@@ -273,20 +225,8 @@ class CommuteNddModel:
             "anomaly_detector": "IsolationForest",
             "anomaly_contamination": self.contamination,
             "shap_sum_tolerance": self.shap_sum_tolerance,
-            "modeled_covid_exposure": {
-                "description": MODELED_COVID_EXPOSURE_DESCRIPTION,
-                "values": dict(MODELED_COVID_EXPOSURE),
-            },
-            "counterfactual": {
-                "description": (
-                    "Same fitted model with the fixed modeled COVID-19 exposure "
-                    "(covid_infection_severity=3, months_since_covid=12) versus "
-                    "the same profile with both exposure columns set to 0. The "
-                    "exposure is a demo assumption, not patient-reported severity."
-                ),
-                "features": list(COVID_FEATURE_IDS),
-                "values": dict(COVID_COUNTERFACTUAL_VALUES),
-            },
+            "shap_basis": "risk_prediction",
+            "risk_elevated_at": RISK_ELEVATED_AT,
         }
 
 

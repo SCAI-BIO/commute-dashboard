@@ -1,8 +1,9 @@
 # COMMUTE Dashboard Backend
 
 FastAPI backend for the COMMUTE Dashboard demo. The default prediction route is
-a synthetic NDD risk-difference demonstration model. It is a placeholder pending
-the validated COMMUTE WP3 models.
+a synthetic NDD risk demonstration model using the canonical PREDICTOM-aligned
+patient feature set. It is a placeholder pending the validated COMMUTE WP3
+models.
 
 **Disclaimer:** This demo uses synthetic data for illustration purposes only. It is not a medical device and must not be used for clinical decisions.
 
@@ -59,8 +60,8 @@ docker run \
 ## REST API
 
 The backend exposes a small JSON API. Discovery and the standardized prediction
-endpoints expose the synthetic COMMUTE NDD risk-difference demo as the default
-and only route.
+endpoints expose the configured prediction routes, including the synthetic
+COMMUTE NDD risk demo as the default route.
 
 Public endpoints:
 
@@ -125,7 +126,7 @@ Configured clinical values are stored as JSON objects and validated against the 
 
 The current version supports one clinician. When Basic Auth is enabled, the configured username is stored as `clinician_id`; when auth is disabled for local development, records use `default-clinician`. Patient deletion cascades through clinical data.
 
-At startup, the backend idempotently creates two demo patients for the configured clinician: `Max Mustermann` (CYP2C19 `*1/*2`, CYP2D6 `*1/*1`) and `Erika Mustermann` (CYP2C19 `*2/*2`, a poor metabolizer that yields a reduced-dose sertraline recommendation; CYP2D6 `*1/*4`). Demo genetics are derived from the active genetics configuration, and existing valid demo genetics are preserved across restarts. Demo clinical features are validated and seeded through the canonical patient feature catalog. Stable IDs prevent duplicate demo records.
+At startup, the backend idempotently creates two demo patients for the configured clinician: `Max Mustermann` and `Erika Mustermann`. Demo genetics are derived from the active genetics configuration, and existing valid demo genetics are preserved across restarts. Demo clinical features are validated and seeded through the canonical patient feature catalog. Stable IDs prevent duplicate demo records.
 
 This development-stage schema does not include migrations. `create_all` does not
 alter existing tables, so recreate a local or named-volume `db.sqlite3` if it was
@@ -240,8 +241,8 @@ descriptors fail application startup with an actionable error.
   "routes": [
     {
       "id": "commute-ndd-demo",
-      "label": "NDD risk difference (demo)",
-      "description": "Synthetic in-process demonstration of an estimated NDD risk difference; not a validated model or causal estimate.",
+      "label": "NDD risk (demo)",
+      "description": "Synthetic in-process demonstration of an estimated NDD risk using the canonical patient feature set; not a validated clinical model.",
       "enabled": true,
       "discoverable": true,
       "default": true,
@@ -298,7 +299,7 @@ Omitting `views` keeps the historical medical-only behavior (`["medical"]`):
 ```json
 {
   "id": "commute-ndd-demo",
-  "label": "NDD risk difference (demo)",
+  "label": "NDD risk (demo)",
   "views": ["medical", "patient"],
   "provider": "commute_ndd"
 }
@@ -325,12 +326,12 @@ list. Each direction is independent and optional:
 
 ```json
 {
-  "id": "bmi",
-  "label": "Body mass index",
-  "dtype": "numeric",
+  "id": "family_history",
+  "label": "Family history of dementia or other neurodegenerative disease",
+  "dtype": "categorical",
   "patient_guidance": {
-    "negative_contribution": "Associated with a lower explained outcome.",
-    "positive_contribution": "Associated with a higher explained outcome."
+    "negative_contribution": "Associated with a lower estimated NDD risk.",
+    "positive_contribution": "Associated with a higher estimated NDD risk."
   }
 }
 ```
@@ -347,14 +348,12 @@ neither card. No placeholder or description-less card is rendered.
 The patient view finds the route's `shap` output by output type/id, derives
 direction only from the sign of `shap_value` (negative → strengths using
 `negative_contribution`; positive → action items using
-`positive_contribution`; zero excluded), and does not require a
-`risk_difference` output or classification block. “Your Strengths” uses green
-card styling and “Action Items” uses red card styling, matching the legacy
-patient-view visual language. The COMMUTE demo ships both views with both
-direction texts for every feature that defines a `patient_guidance` block;
-features that should not appear in patient cards simply omit
-`patient_guidance` in the demo feature config, so exclusion is driven only by
-the missing direction text.
+`positive_contribution`; zero excluded), and does not require a particular
+classification output id. “Your Strengths” uses green card styling and “Action
+Items” uses red card styling, matching the legacy patient-view visual language.
+The COMMUTE demo ships both views and uses each feature's `patient_guidance`
+block; a feature may define either or both direction texts, and a missing
+direction simply excludes that feature from the corresponding card.
 
 ### Provider API
 
@@ -497,9 +496,15 @@ Every prediction/explain call returns one versioned envelope:
   "outputs": [
     {
       "type": "classification",
-      "id": "risk_difference",
-      "label": "Estimated NDD risk difference",
-      "value": { "label": "Increased risk", "score": 0.12 },
+      "id": "risk",
+      "label": "Estimated NDD risk",
+      "value": {
+        "label": "Lower risk",
+        "score": 0.28,
+        "risk_probability": 0.28,
+        "direction": "lower",
+        "threshold": 0.5
+      },
       "metadata": {}
     }
   ],
@@ -590,7 +595,7 @@ optional `widget`/`unit`/`help` presentation hints.
 `storage` is one of:
 
 - `clinical_feature` - stored in `clinical_data.clinical_features` (for example
-  `phq9`, `bmi`).
+  `family_history`, `physical_activity`).
 - `demographic` - stored in its own patient column (`date_of_birth`). The patient
   record also has a `had_covid` boolean and an optional `first_covid_date` for
   COVID-19 history; both are patient-record attributes and are not route inputs,
@@ -601,9 +606,10 @@ optional `widget`/`unit`/`help` presentation hints.
 
 The catalog covers the clinical patient features and the canonical features used
 by patient-centric COMMUTE routes, including demographics, comorbidities, and
-lifestyle. The COMMUTE route's two COVID-19 exposure columns are internal
-synthetic-model assumptions and are not patient-facing inputs. Treatment plans
-are not persisted and are not a patient input source for route resolution.
+lifestyle. It is aligned with the patient features needed by the PREDICTOM route,
+so both the COMMUTE NDD demo and PREDICTOM routes resolve the same canonical
+patient feature set. Treatment plans are not persisted and are not a patient
+input source for route resolution.
 
 ### Patient updates
 
@@ -613,11 +619,11 @@ patient-level COVID-19 history fields, and canonical clinical features:
 ```json
 {
   "last_name": "Byron",
-  "date_of_birth": "1985-12-10",
+  "date_of_birth": "1965-12-10",
   "had_covid": true,
   "first_covid_date": "2022-03-14",
   "clinical_features": {
-    "bmi": 27.5
+    "family_history": 1
   }
 }
 ```
@@ -631,8 +637,8 @@ and status codes, including its clinical defaults.
 `first_covid_date` is optional when `had_covid` is true and is validated as a
 past-or-today date. A future date is rejected. When `had_covid` is false, the
 date must be empty; a non-empty date is rejected, and setting `had_covid` false
-clears any stored date. These are patient-record fields only and do not alter the
-COMMUTE route's fixed modeled exposure or counterfactual.
+clears any stored date. These are patient-record fields only and do not
+parameterize the current prediction routes.
 
 ### Patient route inputs and mapping
 
@@ -644,7 +650,7 @@ identity matching; explicit entries handle aliases, subsets, and derivations:
 ```json
 {
   "id": "commute-ndd-demo",
-  "label": "NDD risk difference (demo)",
+  "label": "NDD risk (demo)",
   "provider": "commute_ndd",
   "patient_inputs": {},
   "patient_input_defaults": true
@@ -694,27 +700,25 @@ scoping and is read-only: it never updates the patient. Response shape:
   "patient_id": "f7c1...",
   "values": {
     "sex_at_birth": 1,
-    "bmi": 27.5,
-    "age": 41
+    "family_history": 1,
+    "age": 61
   },
   "missing": [
-    {"feature_id": "sleep_hours", "label": "Sleep duration", "required": true}
+    {"feature_id": "vision_loss", "label": "History of vision loss", "required": false}
   ],
   "sources": {
     "sex_at_birth": {"kind": "patient_feature", "id": "sex_at_birth"},
-    "bmi": {"kind": "patient_feature", "id": "bmi"},
+    "family_history": {"kind": "patient_feature", "id": "family_history"},
     "age": {"kind": "derived", "from": "date_of_birth", "transform": "age"}
   }
 }
 ```
 
 `values` contains only the route's own feature ids, so a route that uses a
-subset resolves only that subset. The COMMUTE route's two COVID-19 exposure
-columns are not route features and therefore never appear here. `missing` lists
-every unresolved feature with its label and required flag. Required missing
-inputs are reported unless the route opts into route-level
-`patient_input_defaults`; only an explicit `default` source or that opt-in is
-used.
+subset resolves only that subset. `missing` lists every unresolved feature with
+its label and required flag. Required missing inputs are reported unless the
+route opts into route-level `patient_input_defaults`; only an explicit
+`default` source or that opt-in is used.
 
 ### Discovery contract
 
@@ -727,7 +731,7 @@ used.
   "routes": [
     {
       "id": "commute-ndd-demo",
-      "label": "NDD risk difference (demo)",
+      "label": "NDD risk (demo)",
       "description": "Synthetic in-process demonstration…",
       "provider": "commute_ndd",
       "order": 0,
@@ -735,8 +739,8 @@ used.
       "schema_version": "1",
       "features": [ … ],
       "outputs": [
-        { "type": "classification", "id": "risk_difference", "label": "Estimated NDD risk difference", "required": true },
-        { "type": "shap", "id": "shap", "label": "Risk-difference feature contributions", "required": true },
+        { "type": "classification", "id": "risk", "label": "Estimated NDD risk", "required": true },
+        { "type": "shap", "id": "shap", "label": "NDD risk feature contributions", "required": true },
         { "type": "anomaly", "id": "anomaly", "label": "Anomaly flag (yes/no)", "required": true },
         { "type": "text_explanation", "id": "explanation", "label": "Explanation", "required": false }
       ],
@@ -757,122 +761,101 @@ first-discoverable fallback), not by a hard-coded route id.
 `POST /api/prediction-routes/{route_id}/predict` and `.../explain` accept either
 `{"features": { ... }}` or a bare feature object and return the envelope above.
 
-## COMMUTE NDD risk-difference demo route
+## COMMUTE NDD risk demo route
 
 The built-in default route is `commute-ndd-demo` (`provider: commute_ndd`,
-label `NDD risk difference (demo)`). It is a **demonstration placeholder**, not
-a validated COMMUTE WP3 model and not a validated causal estimate. Future real
-prediction routes, including the COMMUTE WP3 models, register alongside or
-instead of it through the same configuration mechanism.
+label `NDD risk (demo)`). It is a **demonstration placeholder**, not a validated
+COMMUTE WP3 model. Future real prediction routes, including the COMMUTE WP3
+models and the PREDICTOM route, register alongside or instead of it through the
+same configuration mechanism.
 
 ### Synthetic data and model
 
 - `app/defaults/commute_ndd_data.py` generates a deterministic synthetic
   cohort. A fixed `random_state` reproduces the same rows and target; the
   documented logistic target gives plausible directions without using real
-  patient data.
+  patient data. The target is a direct synthetic NDD risk outcome over the
+  canonical patient feature set.
 - `app/defaults/commute_ndd_model.py` fits a small
   `RandomForestClassifier`, exposes `feature_cols`, `predict_proba`,
-  `get_shap_values`, `is_anomaly`, and a counterfactual prediction method, and
-  caches the fitted model lazily behind a lock.
+  `get_shap_values`, `is_anomaly`, and `expected_value`, and caches the fitted
+  model lazily behind a lock.
 - An `IsolationForest` with a documented `contamination` is fitted on the
   held-out synthetic test split. `is_anomaly(profile)` returns `True` when the
   detector predicts `-1` (yes) and `False` otherwise (no).
-- The model can compute SHAP for both the modeled-exposure and not-exposed rows
-  with one explainer/background; their per-feature difference sums to the risk
-  difference within the documented tolerance (`1e-4`). The public feature
-  contribution output uses the per-feature contrast
-  (`shap_with_covid - shap_without_covid`) for the clinical features, so the
-  displayed chart explains contributions to the estimated risk difference. The
-  two fixed exposure features are omitted from the chart because they are not
-  patient-settable; they account for the remainder of the risk difference, and
-  the classification block is the authoritative total.
+- SHAP values explain the direct predicted NDD risk. Per-feature SHAP values sum
+  to `risk_probability - expected_value` within the documented tolerance
+  (`1e-4`), and the public feature contribution output lists every patient
+  feature sorted by absolute contribution.
 - The route config accepts `feature_set` (`commute_ndd`), `n_samples`,
   `n_estimators`, `random_state`, and `contamination`. Tests and deployments can
   inject smaller sizes without code changes.
 - The route-scoped catalog lives in
-  `app/defaults/commute_feature_definitions.json`. It lists only patient-facing
-  route inputs; the two COVID-19 exposure columns remain internal model
-  assumptions. It does not modify patient persistence or the canonical patient
-  feature catalog. The category type also accepts `demographics`, `covid`,
-  `comorbidities`, and `lifestyle`.
+  `app/defaults/commute_feature_definitions.json`. It uses the same canonical
+  patient features needed by the PREDICTOM route and is independent of the
+  legacy global feature catalog. It does not modify patient persistence or the
+  canonical patient feature catalog.
 
-### Risk-difference semantics
+### Risk semantics
 
-The route does not accept patient-reported COVID-19 severity or months since
-infection. For every patient it evaluates a documented fixed modeled exposure
-(severity `3 = Severe/hospitalized`, 12 months ago) against the not-exposed
-baseline:
+For every patient the route evaluates the fitted model directly:
 
 ```text
-risk_with_covid    = model.predict_proba(profile with
-                      covid_infection_severity = 3 and months_since_covid = 12)
-risk_without_covid = model.predict_proba(profile with
-                      covid_infection_severity = 0 and months_since_covid = 0)
-risk_difference    = risk_with_covid - risk_without_covid
+risk_probability = model.predict_proba(profile)
 ```
 
-Both risks come from the **same** fitted model; only the two internal COVID-19
-features change. The fixed exposure is a demo assumption, not patient-reported
-severity, and the counterfactual is computed even when the patient's
-`had_covid` flag is false. The classification label thresholds are:
+The classification label threshold is:
 
-- `risk_difference > 0.005` → `Increased risk`
-- `risk_difference < -0.005` → `Decreased risk`
-- otherwise → `No meaningful change`
+- `risk_probability >= 0.5` → `Elevated risk`
+- `risk_probability < 0.5` → `Lower risk`
 
-This is a model-based comparison for demonstration. It is not a validated
-causal estimate and must not be read as evidence that COVID-19 causes a
-neurodegenerative disease.
+This is a model-based estimate for demonstration. It is not a validated
+clinical prediction and must not be used for diagnosis, prognosis, or treatment
+decisions.
 
 ### Inputs
 
-The route declares these 14 patient-facing features, validated against the
+The route declares these 19 patient-facing features, validated against the
 route-scoped catalog and the route feature list. Unknown or missing values
-return HTTP 400 naming them. The two COVID-19 exposure columns are deliberately
-not accepted: sending either returns HTTP 400 as an unknown feature.
+return HTTP 400 naming them. The feature set matches the canonical patient
+features needed by the PREDICTOM route.
 
 | Category | Features |
 | --- | --- |
-| demographics | `age` (18-100), `sex_at_birth` (0 Male, 1 Female, 2 Other) |
-| comorbidities | `diabetes`, `hypertension`, `cardiovascular_disease`, `chronic_kidney_disease`, `immunosuppression` (0/1) |
-| lifestyle | `bmi` (15-50), `physical_activity_minutes_per_week` (0-600), `smoking_status` (0 Never, 1 Former, 2 Current), `alcohol_units_per_week` (0-40), `diet_quality` (0 Poor, 1 Average, 2 Good), `cognitive_activity` (0 Low, 1 Moderate, 2 High), `sleep_hours` (3-12) |
+| demographics | `age` (18-100 in the route schema; patient-derived age validated 50-85), `sex_at_birth` (0 Female, 1 Male), `education` (1 "<= 6 years", 2 "7-12 years", 3 "> 12 years") |
+| clinical | `family_history` (0 No, 1 Yes) |
+| comorbidities | `hypertension`, `obesity`, `high_cholesterol`, `diabetes`, `head_injury`, `depression`, `hearing_impairment`, `hearing_aid`, `vision_loss` (0 No, 1 Yes) |
+| lifestyle | `smoking`, `alcohol`, `living_alone`, `social_interaction`, `loneliness` (0 No, 1 Yes), `physical_activity` (0 "Not active at all", 1 "Not very active", 2 "Pretty active", 3 "Very active") |
 
-`sex_at_birth` uses the canonical patient catalog coding. The route declares
-`patient_inputs` and resolves all inputs from the canonical patient feature
-catalog through the patient-input bridge (identity matching, with `age` derived
-from `date_of_birth`). `patient_input_defaults: true` fills any unrecorded
-feature from this route catalog's default, so the profile defaults produce a
-valid prediction without editing every field. The patient-level `had_covid` and
-`first_covid_date` fields are shown in the profile and list but are not route
-inputs and do not gate or parameterize the counterfactual. It reads only the
-selected patient record.
+`sex_at_birth` and `education` use the canonical patient catalog coding. The
+route declares `patient_inputs` and resolves all inputs from the canonical
+patient feature catalog through the patient-input bridge (identity matching,
+with `age` derived from `date_of_birth`). `patient_input_defaults: true` fills
+any unrecorded feature from this route catalog's default, so the profile
+defaults produce a valid prediction without editing every field. The
+patient-level `had_covid` and `first_covid_date` fields are shown in the profile
+and list but are not route inputs and do not alter the prediction. It reads only
+the selected patient record.
 
 ### Outputs
 
-- `classification` (`id: risk_difference`) contains at least `score`, `label`,
-  `risk_with_covid`, `risk_without_covid`, `risk_difference`, and `direction`.
-  Its metadata and value also describe the counterfactual and thresholds.
-- `shap` (`id: shap`, label `Risk-difference feature contributions`) contains
-  only the 14 patient-facing clinical features. Each entry has the patient's
-  `selected_value`, its formatted label, the per-feature SHAP contrast
-  (`shap_with_covid - shap_without_covid`) as `shap_value`, plus the two
-  component values, `abs_shap_value`, and `direction`, sorted by absolute
-  contribution to the estimated NDD risk difference. `direction=raises` means
-  the feature increases that difference; `direction=lowers` means it decreases
-  it. The two exposure columns
-  are excluded entirely and are listed in metadata `excluded_features`; they
-  are not chart entries or independent predictors. Metadata declares the
-  risk-difference contrast basis and states that the omitted fixed exposure
-  features account for the remainder of the risk difference. The classification
-  block remains the authoritative total; the displayed clinical entries do not
-  reconcile it by themselves.
+- `classification` (`id: risk`) contains `score` (the predicted risk
+  probability), `label` (`Elevated risk` or `Lower risk`), `risk_probability`,
+  `direction`, and `threshold`.
+- `shap` (`id: shap`, label `NDD risk feature contributions`) contains all 19
+  patient-facing features. Each entry has the patient's `selected_value`, its
+  formatted label, the per-feature `shap_value`, `abs_shap_value`, and
+  `direction`, sorted by absolute contribution to the estimated NDD risk.
+  `direction=raises` means the feature increases predicted risk;
+  `direction=lowers` means it decreases it. Metadata declares the
+  `risk_prediction` basis and includes the model's expected baseline value;
+  per-feature SHAP values reconcile the risk prediction relative to that
+  expected value.
 - `anomaly` (`id: anomaly`) is a boolean yes/no value with metadata naming the
   detector, contamination, and the explicit yes/no answer.
 - `text_explanation` (`id: explanation`) is returned only by `/explain`. The
-  NDD prompt is grounded in the risk difference and the risk-difference feature
-  contributions, states that the omitted fixed exposure features account for
-  the remainder, omits treatment-resistance/depression framing, invents no
+  NDD prompt is grounded in the predicted NDD risk and its feature
+  contributions, omits treatment-resistance/depression framing, invents no
   PMIDs or clinical claims, and states that the output is model-derived, a
   demo, and not medical advice.
   `/predict` still works when the LLM is unavailable; `/explain` returns the
@@ -883,17 +866,14 @@ Example request:
 ```bash
 curl -X POST http://localhost:8000/api/prediction-routes/commute-ndd-demo/predict \
   -H 'Content-Type: application/json' \
-  -d '{"features": {"age": 62, "sex_at_birth": 1, "diabetes": 1,
-       "hypertension": 1, "cardiovascular_disease": 0,
-       "chronic_kidney_disease": 0, "immunosuppression": 0, "bmi": 29.5,
-       "physical_activity_minutes_per_week": 60, "smoking_status": 1,
-       "alcohol_units_per_week": 4, "diet_quality": 1,
-       "cognitive_activity": 1, "sleep_hours": 6.5}}'
+  -d '{"features": {"age": 62, "sex_at_birth": 1, "family_history": 0, "hypertension": 1, "obesity": 0, "high_cholesterol": 1,
+  "diabetes": 1, "head_injury": 0, "depression": 0, "hearing_impairment": 0, "hearing_aid": 0, "smoking": 1, "alcohol": 1,
+  "living_alone": 0, "social_interaction": 1, "physical_activity": 1, "loneliness": 0, "vision_loss": 0, "education": 2}}'
 ```
 
-**Disclaimer:** the NDD risk-difference demo uses synthetic data and an
-in-process placeholder model for illustration only. It is not a medical device
-and must not be used for diagnosis, prognosis, or treatment decisions.
+**Disclaimer:** the NDD risk demo uses synthetic data and an in-process
+placeholder model for illustration only. It is not a medical device and must
+not be used for diagnosis, prognosis, or treatment decisions.
 
 ## Genetics Configuration
 

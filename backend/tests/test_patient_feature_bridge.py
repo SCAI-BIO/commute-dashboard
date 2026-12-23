@@ -45,19 +45,19 @@ SUBSET_SPECS = [
         "dtype": "categorical",
         "default": 0,
         "options": [
-            {"label": "Male", "value": 0},
-            {"label": "Female", "value": 1},
-            {"label": "Other", "value": 2},
+            {"label": "Female", "value": 0},
+            {"label": "Male", "value": 1},
         ],
     },
     {
-        "id": "phq9",
-        "label": "PHQ-9",
-        "dtype": "numeric",
-        "default": 18,
-        "min": 0,
-        "max": 27,
-        "step": 1,
+        "id": "family_history",
+        "label": "Family history of dementia or other neurodegenerative disease",
+        "dtype": "categorical",
+        "default": 0,
+        "options": [
+            {"label": "No", "value": 0},
+            {"label": "Yes", "value": 1},
+        ],
     },
 ]
 
@@ -68,48 +68,48 @@ ALIAS_SPECS = [
         "dtype": "categorical",
         "default": 0,
         "options": [
-            {"label": "Male", "value": 0},
-            {"label": "Female", "value": 1},
-            {"label": "Other", "value": 2},
+            {"label": "Female", "value": 0},
+            {"label": "Male", "value": 1},
         ],
     },
     {
-        "id": "diet",
-        "label": "Diet quality",
+        "id": "social",
+        "label": "Social interaction",
         "dtype": "categorical",
-        "default": 1,
+        "default": 0,
         "options": [
-            {"label": "Poor", "value": 0},
-            {"label": "Average", "value": 1},
-            {"label": "Good", "value": 2},
+            {"label": "No", "value": 0},
+            {"label": "Yes", "value": 1},
         ],
     },
     {
         "id": "age",
         "label": "Age",
         "dtype": "numeric",
-        "default": 40,
+        "default": 70,
         "min": 18,
         "max": 100,
         "step": 1,
     },
     {
-        "id": "sleep",
-        "label": "Sleep duration",
-        "dtype": "numeric",
-        "default": 7,
-        "min": 3,
-        "max": 12,
-        "step": 0.1,
+        "id": "vision",
+        "label": "History of vision loss",
+        "dtype": "categorical",
+        "default": 0,
+        "options": [
+            {"label": "No", "value": 0},
+            {"label": "Yes", "value": 1},
+        ],
         "required": False,
+        "widget": "select",
     },
 ]
 
 ALIAS_MAPPING = {
     "sex": {"kind": "patient_feature", "id": "sex_at_birth"},
-    "diet": {"kind": "patient_feature", "id": "diet_quality"},
+    "social": {"kind": "patient_feature", "id": "social_interaction"},
     "age": {"kind": "derived", "from": "date_of_birth", "transform": "age"},
-    "sleep": {"kind": "patient_feature", "id": "sleep_hours"},
+    "vision": {"kind": "patient_feature", "id": "vision_loss"},
 }
 
 
@@ -121,11 +121,18 @@ class StubRoute:
         return []
 
 
-class IncrementPhq9Resolver:
-    mapping = {"phq9": PatientInputSource(kind="patient_feature", id="phq9")}
+class IncrementFamilyHistoryResolver:
+    mapping = {
+        "family_history": PatientInputSource(
+            kind="patient_feature", id="family_history"
+        )
+    }
 
     def resolve(self, patient: Any) -> dict[str, Any]:
-        return {"phq9": patient.clinical_data.clinical_features["phq9"] + 1}
+        return {
+            "family_history": 1
+            - patient.clinical_data.clinical_features["family_history"]
+        }
 
 
 class TestPatientRouteProvider:
@@ -149,7 +156,7 @@ class TestPatientRouteProvider:
             )
         )
         if route_config.id == "patient-resolver":
-            route.patient_input_resolver = IncrementPhq9Resolver()
+            route.patient_input_resolver = IncrementFamilyHistoryResolver()
         return route
 
 
@@ -175,7 +182,12 @@ def _route_config_payload() -> dict[str, Any]:
                 "id": "patient-resolver",
                 "label": "Patient resolver",
                 "provider": TEST_PROVIDER_ID,
-                "patient_inputs": {"phq9": {"kind": "patient_feature", "id": "phq9"}},
+                "patient_inputs": {
+                    "family_history": {
+                        "kind": "patient_feature",
+                        "id": "family_history",
+                    }
+                },
                 "config": {"specs": SUBSET_SPECS[1:]},
             },
             {
@@ -183,7 +195,10 @@ def _route_config_payload() -> dict[str, Any]:
                 "label": "Patient invalid",
                 "provider": TEST_PROVIDER_ID,
                 "patient_inputs": {
-                    "phq9": {"kind": "patient_feature", "id": "does_not_exist"}
+                    "family_history": {
+                        "kind": "patient_feature",
+                        "id": "does_not_exist",
+                    }
                 },
                 "config": {"specs": SUBSET_SPECS[1:]},
             },
@@ -230,21 +245,22 @@ def _auth() -> tuple[str, str]:
     return ("clinician", "password")
 
 
-def _patient_payload(*, sex_at_birth: int = 2, phq9: int = 18) -> dict[str, Any]:
+def _patient_payload(
+    *,
+    sex_at_birth: int = 1,
+    family_history: int = 0,
+    social_interaction: int = 1,
+) -> dict[str, Any]:
     return {
         "first_name": "Ada",
         "last_name": "Lovelace",
         "clinical_data": {
-            "date_of_birth": "1985-12-10",
+            "date_of_birth": "1965-12-10",
             "had_covid": True,
             "clinical_features": {
                 "sex_at_birth": sex_at_birth,
-                "phq9": phq9,
-                "duration_months": 8,
-                "previous_failures": 1,
-                "sleep_severity": 1,
-                "substance_use": 0,
-                "comorbid_anxiety": 1,
+                "family_history": family_history,
+                "social_interaction": social_interaction,
             },
             "genetics": {"available": False},
             "proteomics": {"available": False},
@@ -263,38 +279,48 @@ def _create_patient(client: TestClient, **kwargs: Any) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 
-def test_catalog_covers_legacy_patient_and_route_features_without_treatment_fields() -> None:
+def test_catalog_covers_canonical_route_features_without_legacy_or_treatment_fields() -> None:
     catalog = get_patient_feature_catalog()
     ids = set(catalog.ids())
 
-    legacy_clinical = {
+    commute_route_features = {
+        "age",
         "sex_at_birth",
+        "family_history",
+        "hypertension",
+        "obesity",
+        "high_cholesterol",
+        "diabetes",
+        "head_injury",
+        "depression",
+        "hearing_impairment",
+        "hearing_aid",
+        "smoking",
+        "alcohol",
+        "living_alone",
+        "social_interaction",
+        "physical_activity",
+        "loneliness",
+        "vision_loss",
+        "education",
+    }
+    assert commute_route_features <= ids
+    assert {"date_of_birth", "age"} <= ids
+    assert {
         "phq9",
         "duration_months",
         "previous_failures",
         "sleep_severity",
         "substance_use",
         "comorbid_anxiety",
-    }
-    commute_route_features = {
-        "age",
-        "sex_at_birth",
-        "diabetes",
-        "hypertension",
+        "bmi",
         "cardiovascular_disease",
         "chronic_kidney_disease",
         "immunosuppression",
-        "bmi",
-        "physical_activity_minutes_per_week",
-        "smoking_status",
-        "alcohol_units_per_week",
-        "diet_quality",
-        "cognitive_activity",
-        "sleep_hours",
-    }
-    assert legacy_clinical <= ids
-    assert commute_route_features <= ids
-    assert {"diagnosis", "covid_infection_severity", "months_since_covid"}.isdisjoint(ids)
+        "diagnosis",
+        "covid_infection_severity",
+        "months_since_covid",
+    }.isdisjoint(ids)
     assert {"medications", "adherence", "sertraline_mg", "adherence_pct"}.isdisjoint(ids)
 
     age = catalog.get("age")
@@ -306,18 +332,10 @@ def test_catalog_covers_legacy_patient_and_route_features_without_treatment_fiel
     assert catalog.get("date_of_birth").storage == "demographic"
 
 
-def test_create_keeps_legacy_clinical_defaults_and_does_not_store_derived_age() -> None:
+def test_create_keeps_canonical_clinical_defaults_and_does_not_store_derived_age() -> None:
     values = validate_patient_feature_values({}, include_defaults=True)
 
-    assert set(values) == {
-        "sex_at_birth",
-        "phq9",
-        "duration_months",
-        "previous_failures",
-        "sleep_severity",
-        "substance_use",
-        "comorbid_anxiety",
-    }
+    assert values == {"sex_at_birth": 1}
     assert "age" not in values
     assert "covid_infection_severity" not in values
 
@@ -327,12 +345,12 @@ def test_patient_feature_validation_rejects_unknown_derived_and_bad_values() -> 
         validate_patient_feature_values({"nope": 1})
     with pytest.raises(PatientFeatureValidationError, match="derived"):
         validate_patient_feature_values({"age": 40})
-    with pytest.raises(PatientFeatureValidationError, match="must be numeric"):
-        validate_patient_feature_values({"phq9": "high"})
-    with pytest.raises(PatientFeatureValidationError, match="between 0 and 27"):
-        validate_patient_feature_values({"phq9": 100})
     with pytest.raises(PatientFeatureValidationError, match="invalid categorical"):
-        validate_patient_feature_values({"sleep_severity": 9})
+        validate_patient_feature_values({"sex_at_birth": 9})
+    with pytest.raises(PatientFeatureValidationError, match="invalid categorical"):
+        validate_patient_feature_values({"physical_activity": 9})
+    with pytest.raises(PatientFeatureValidationError, match="demographic"):
+        validate_patient_feature_values({"date_of_birth": "2000-01-01"})
 
 
 # ---------------------------------------------------------------------------
@@ -342,7 +360,7 @@ def test_patient_feature_validation_rejects_unknown_derived_and_bad_values() -> 
 
 def test_create_patient_accepts_and_returns_new_canonical_features(client: TestClient) -> None:
     payload = _patient_payload()
-    payload["clinical_data"]["clinical_features"]["bmi"] = 24.5
+    payload["clinical_data"]["clinical_features"]["family_history"] = 1
 
     response = client.post("/api/patients", json=payload, auth=_auth())
 
@@ -350,8 +368,8 @@ def test_create_patient_accepts_and_returns_new_canonical_features(client: TestC
     body = response.json()
     assert body["clinical_data"]["had_covid"] is True
     features = body["clinical_data"]["clinical_features"]
-    assert features["bmi"] == 24.5
-    assert features["phq9"] == 18
+    assert features["family_history"] == 1
+    assert features["sex_at_birth"] == 1
     assert "covid_infection_severity" not in features
 
 
@@ -364,9 +382,9 @@ def test_patch_patient_updates_names_demographics_and_merges_clinical_features(
         f"/api/patients/{patient['id']}",
         json={
             "last_name": "Byron",
-            "date_of_birth": "2000-01-01",
+            "date_of_birth": "1960-01-01",
             "had_covid": False,
-            "clinical_features": {"bmi": 27.5},
+            "clinical_features": {"family_history": 1},
         },
         auth=_auth(),
     )
@@ -374,25 +392,25 @@ def test_patch_patient_updates_names_demographics_and_merges_clinical_features(
     assert response.status_code == 200, response.text
     body = response.json()
     assert body["last_name"] == "Byron"
-    assert body["clinical_data"]["date_of_birth"] == "2000-01-01"
+    assert body["clinical_data"]["date_of_birth"] == "1960-01-01"
     assert body["clinical_data"]["had_covid"] is False
-    assert body["clinical_data"]["clinical_features"]["bmi"] == 27.5
+    assert body["clinical_data"]["clinical_features"]["family_history"] == 1
     # Existing values are preserved by the partial merge.
-    assert body["clinical_data"]["clinical_features"]["phq9"] == 18
+    assert body["clinical_data"]["clinical_features"]["sex_at_birth"] == 1
+    assert body["clinical_data"]["clinical_features"]["social_interaction"] == 1
 
     persisted = client.get(f"/api/patients/{patient['id']}", auth=_auth())
-    assert persisted.json()["clinical_data"]["clinical_features"]["bmi"] == 27.5
+    assert persisted.json()["clinical_data"]["clinical_features"]["family_history"] == 1
 
 
 @pytest.mark.parametrize(
     ("features", "message"),
     [
         ({"unknown_feature": 1}, "Unknown clinical values"),
-        ({"phq9": "high"}, "must be numeric"),
-        ({"previous_failures": 10}, "between 0 and 5"),
-        ({"sleep_severity": 9}, "invalid categorical"),
+        ({"sex_at_birth": 9}, "invalid categorical"),
+        ({"physical_activity": 9}, "invalid categorical"),
         ({"age": 50}, "derived"),
-        ({"date_of_birth": "2000-01-01"}, "demographic"),
+        ({"date_of_birth": "1960-01-01"}, "demographic"),
     ],
 )
 def test_patch_patient_rejects_invalid_feature_updates_with_400(
@@ -430,7 +448,7 @@ def test_patch_patient_requires_auth(client: TestClient) -> None:
 
     response = client.patch(
         f"/api/patients/{patient['id']}",
-        json={"clinical_features": {"phq9": 20}},
+        json={"clinical_features": {"family_history": 1}},
     )
 
     assert response.status_code == 401
@@ -465,13 +483,14 @@ def _breakdown_registry(
                             features
                             or [
                                 FeatureSchema(
-                                    id="phq9",
-                                    label="PHQ-9",
-                                    dtype="numeric",
+                                    id="family_history",
+                                    label="Family history of dementia or other neurodegenerative disease",
+                                    dtype="categorical",
                                     default=0,
-                                    min=0,
-                                    max=27,
-                                    step=1,
+                                    options=[
+                                        {"label": "No", "value": 0},
+                                        {"label": "Yes", "value": 1},
+                                    ],
                                 )
                             ]
                         )
@@ -486,13 +505,22 @@ def _breakdown_registry(
 @pytest.mark.parametrize(
     ("mapping", "message"),
     [
-        ({"not_a_feature": {"kind": "patient_feature", "id": "phq9"}}, "unknown feature"),
         (
-            {"phq9": {"kind": "patient_feature", "id": "does_not_exist"}},
+            {"not_a_feature": {"kind": "patient_feature", "id": "family_history"}},
+            "unknown feature",
+        ),
+        (
+            {"family_history": {"kind": "patient_feature", "id": "does_not_exist"}},
             "unknown canonical patient feature",
         ),
-        ({"phq9": {"kind": "derived", "from": "phq9", "transform": "age"}}, "non-date"),
-        ({"phq9": {"kind": "default", "value": 99}}, "invalid default source value"),
+        (
+            {"family_history": {"kind": "derived", "from": "family_history", "transform": "age"}},
+            "non-date",
+        ),
+        (
+            {"family_history": {"kind": "default", "value": 99}},
+            "invalid default source value",
+        ),
     ],
 )
 def test_invalid_mappings_make_only_that_route_unavailable(
@@ -505,7 +533,7 @@ def test_invalid_mappings_make_only_that_route_unavailable(
     assert "route" in registry.unavailable_routes()
     assert message in registry.unavailable_routes()["route"]
     with pytest.raises(RouteNotFoundError, match="unavailable"):
-        registry.predict("route", {"phq9": 1})
+        registry.predict("route", {"family_history": 1})
 
 
 def test_required_feature_without_source_is_an_invalid_mapping() -> None:
@@ -552,8 +580,8 @@ def _bridge_for(feature: FeatureSchema, patient_inputs: dict[str, Any] | None = 
 
 def test_incompatible_bounds_and_options_are_invalid_mappings() -> None:
     narrow = FeatureSchema(
-        id="phq9",
-        label="PHQ-9",
+        id="age",
+        label="Age",
         dtype="numeric",
         default=0,
         min=0,
@@ -569,20 +597,19 @@ def test_incompatible_bounds_and_options_are_invalid_mappings() -> None:
         dtype="categorical",
         default=0,
         options=[
-            {"label": "Male", "value": 0},
-            {"label": "Female", "value": 1},
+            {"label": "Female", "value": 0},
         ],
         widget="select",
     )
-    with pytest.raises(PatientInputMappingError, match="option value"):
+    with pytest.raises(PatientInputMappingError, match="option"):
         _bridge_for(categorical)
 
     wrong_type = FeatureSchema(
-        id="phq9",
-        label="PHQ-9",
+        id="age",
+        label="Age",
         dtype="categorical",
-        default="mild",
-        options=[{"label": "Mild", "value": "mild"}],
+        default="adult",
+        options=[{"label": "Adult", "value": "adult"}],
         widget="select",
     )
     with pytest.raises(PatientInputMappingError, match="categorical"):
@@ -616,7 +643,7 @@ def test_optional_feature_may_have_no_source() -> None:
 
 def test_explicit_default_source_counts_as_a_source() -> None:
     registry = _breakdown_registry(
-        patient_inputs={"phq9": {"kind": "default", "value": 20}},
+        patient_inputs={"family_history": {"kind": "default", "value": 1}},
     )
 
     resolution = registry.resolve_patient_inputs(
@@ -633,9 +660,9 @@ def test_explicit_default_source_counts_as_a_source() -> None:
         )(),
     )
 
-    assert resolution.values == {"phq9": 20}
+    assert resolution.values == {"family_history": 1}
     assert resolution.missing == []
-    assert resolution.sources["phq9"] == {"kind": "default", "value": 20}
+    assert resolution.sources["family_history"] == {"kind": "default", "value": 1}
 
 
 def test_route_feature_defaults_can_fill_missing_patient_values_without_persisting() -> None:
@@ -658,11 +685,11 @@ def test_route_feature_defaults_can_fill_missing_patient_values_without_persisti
         )(),
     )
 
-    assert resolution.values == {"phq9": 0}
+    assert resolution.values == {"family_history": 0}
     assert resolution.missing == []
-    assert resolution.sources["phq9"] == {
+    assert resolution.sources["family_history"] == {
         "kind": "patient_feature",
-        "id": "phq9",
+        "id": "family_history",
         "default_applied": True,
         "value": 0,
     }
@@ -674,7 +701,7 @@ def test_route_feature_defaults_can_fill_missing_patient_values_without_persisti
 
 
 def test_resolver_returns_only_the_route_subset(client: TestClient) -> None:
-    patient = _create_patient(client, sex_at_birth=2, phq9=18)
+    patient = _create_patient(client, sex_at_birth=1, family_history=0)
 
     response = client.get(
         f"/api/patients/{patient['id']}/routes/patient-subset/inputs",
@@ -685,7 +712,7 @@ def test_resolver_returns_only_the_route_subset(client: TestClient) -> None:
     body = response.json()
     assert body["route_id"] == "patient-subset"
     assert body["patient_id"] == patient["id"]
-    assert body["values"] == {"sex_at_birth": 2, "phq9": 18}
+    assert body["values"] == {"sex_at_birth": 1, "family_history": 0}
     assert body["missing"] == []
     assert body["sources"]["sex_at_birth"] == {
         "kind": "patient_feature",
@@ -694,7 +721,7 @@ def test_resolver_returns_only_the_route_subset(client: TestClient) -> None:
 
 
 def test_resolver_resolves_aliases_derived_age_and_missing_inputs(client: TestClient) -> None:
-    patient = _create_patient(client, sex_at_birth=1, phq9=18)
+    patient = _create_patient(client, sex_at_birth=1, social_interaction=1)
 
     response = client.get(
         f"/api/patients/{patient['id']}/routes/patient-alias/inputs",
@@ -705,18 +732,16 @@ def test_resolver_resolves_aliases_derived_age_and_missing_inputs(client: TestCl
     body = response.json()
     assert body["values"] == {
         "sex": 1,
-        "age": age_on_date(date(1985, 12, 10)),
+        "social": 1,
+        "age": age_on_date(date(1965, 12, 10)),
     }
     missing = {entry["feature_id"]: entry for entry in body["missing"]}
-    assert missing["diet"] == {
-        "feature_id": "diet",
-        "label": "Diet quality",
-        "required": True,
-    }
-    assert missing["sleep"] == {
-        "feature_id": "sleep",
-        "label": "Sleep duration",
-        "required": False,
+    assert missing == {
+        "vision": {
+            "feature_id": "vision",
+            "label": "History of vision loss",
+            "required": False,
+        }
     }
     assert body["sources"]["sex"] == {"kind": "patient_feature", "id": "sex_at_birth"}
     assert body["sources"]["age"] == {
@@ -727,7 +752,7 @@ def test_resolver_resolves_aliases_derived_age_and_missing_inputs(client: TestCl
 
 
 def test_resolver_uses_provider_resolver_without_mutating_the_patient(client: TestClient) -> None:
-    patient = _create_patient(client, phq9=18)
+    patient = _create_patient(client, family_history=0)
     before = client.get(f"/api/patients/{patient['id']}", auth=_auth()).json()
 
     response = client.get(
@@ -736,7 +761,7 @@ def test_resolver_uses_provider_resolver_without_mutating_the_patient(client: Te
     )
 
     assert response.status_code == 200, response.text
-    assert response.json()["values"] == {"phq9": 19}
+    assert response.json()["values"] == {"family_history": 1}
     after = client.get(f"/api/patients/{patient['id']}", auth=_auth()).json()
     assert after["clinical_data"]["clinical_features"] == before["clinical_data"]["clinical_features"]
     assert after["updated_at"] == before["updated_at"]
@@ -772,9 +797,9 @@ def test_resolver_requires_auth_and_patient_scoping(client: TestClient) -> None:
             clinician_id="other-clinician",
             patient_values={"first_name": "Other", "last_name": "Clinician"},
             clinical_values={
-                "date_of_birth": date(1980, 1, 1),
+                "date_of_birth": date(1960, 1, 1),
                 "had_covid": False,
-                "clinical_features": {"phq9": 10, "sex_at_birth": 0},
+                "clinical_features": {"family_history": 1, "sex_at_birth": 0},
                 "genetics": {},
                 "proteomics": {},
             },

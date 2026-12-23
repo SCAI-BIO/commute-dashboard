@@ -103,7 +103,10 @@ def test_prediction_routes_endpoint_accepts_valid_basic_auth(monkeypatch: pytest
     response = client.get("/api/prediction-routes", auth=("dashboard-user", "dashboard-password"))
 
     assert response.status_code == 200
-    assert [route["id"] for route in response.json()["routes"]] == ["commute-ndd-demo"]
+    assert [route["id"] for route in response.json()["routes"]] == [
+        "commute-ndd-demo",
+        "predictom",
+    ]
 
 
 def test_auth_status_endpoint_reports_misconfiguration(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -13,30 +13,35 @@ def test_commute_ndd_prompt_is_grounded_and_forbids_clinical_claims() -> None:
     values = {
         "age": 62,
         "sex_at_birth": 1,
-        "diabetes": 1,
+        "family_history": 1,
         "hypertension": 1,
-        "cardiovascular_disease": 0,
-        "chronic_kidney_disease": 0,
-        "immunosuppression": 0,
-        "bmi": 29.5,
-        "physical_activity_minutes_per_week": 60,
-        "smoking_status": 1,
-        "alcohol_units_per_week": 4,
-        "diet_quality": 1,
-        "cognitive_activity": 1,
-        "sleep_hours": 6.5,
+        "obesity": 1,
+        "high_cholesterol": 1,
+        "diabetes": 1,
+        "head_injury": 0,
+        "depression": 0,
+        "hearing_impairment": 0,
+        "hearing_aid": 0,
+        "smoking": 0,
+        "alcohol": 0,
+        "living_alone": 0,
+        "social_interaction": 1,
+        "physical_activity": 1,
+        "loneliness": 0,
+        "vision_loss": 0,
+        "education": 2,
     }
     shap_entries = [
         {
-            "feature_id": "bmi",
-            "feature_label": "Body mass index",
-            "selected_value_label": "29.5 kg/m2",
+            "feature_id": "family_history",
+            "feature_label": "Family history of dementia or other neurodegenerative disease",
+            "selected_value_label": "Yes",
             "shap_value": 0.01,
         },
         {
-            "feature_id": "physical_activity_minutes_per_week",
+            "feature_id": "physical_activity",
             "feature_label": "Physical activity",
-            "selected_value_label": "60 minutes/week",
+            "selected_value_label": "Not very active",
             "shap_value": -0.02,
         },
     ]
@@ -44,10 +49,8 @@ def test_commute_ndd_prompt_is_grounded_and_forbids_clinical_claims() -> None:
     prompt = build_commute_ndd_llm_prompt(
         values=values,
         features=features,
-        risk_with_covid=0.35,
-        risk_without_covid=0.15,
-        risk_difference=0.20,
-        label="Increased risk",
+        risk_probability=0.35,
+        label="Lower risk",
         shap_entries=shap_entries,
         is_anomaly=False,
     )
@@ -55,37 +58,35 @@ def test_commute_ndd_prompt_is_grounded_and_forbids_clinical_claims() -> None:
 
     assert payload["demo_model"] is True
     assert payload["validated_model"] is False
-    assert payload["risk_difference"] == 0.2
-    assert payload["features_raising_risk"][0]["feature_id"] == "bmi"
-    assert payload["features_raising_risk"][0]["selected_value"] == "29.5 kg/m2"
-    assert payload["features_raising_risk"][0]["risk_difference_contribution"] == 0.01
-    assert payload["features_lowering_risk"][0]["feature_id"] == (
-        "physical_activity_minutes_per_week"
+    assert payload["risk_probability"] == 0.35
+    assert payload["risk_label"] == "Lower risk"
+    assert "synthetic NDD outcome" in payload["risk_definition"]
+    assert payload["features_raising_risk"][0]["feature_id"] == "family_history"
+    assert payload["features_raising_risk"][0]["selected_value"] == "Yes"
+    assert payload["features_raising_risk"][0]["risk_contribution"] == 0.01
+    assert payload["features_lowering_risk"][0]["feature_id"] == "physical_activity"
+    assert payload["features_lowering_risk"][0]["selected_value"] == "Not very active"
+    assert "SHAP contributions to the estimated NDD risk" in (
+        payload["feature_contributions_basis"]
     )
-    assert "counterfactual_contrast" not in payload
-    assert "risk-difference contrast" in payload["feature_contributions_basis"]
-    assert "modeled-exposure SHAP minus" in payload["feature_contributions_basis"]
-    assert "estimated NDD risk difference" in payload["feature_contributions_note"]
-    assert "not baseline risk alone" in payload["feature_contributions_note"]
-    assert "omitted fixed exposure features account for the remainder" in (
-        payload["feature_contributions_note"]
-    )
+    assert "background expected risk" in payload["feature_contributions_note"]
     assert "authoritative total" in payload["feature_contributions_note"]
-    assert "not patient-settable inputs" in payload["feature_contributions_note"]
-    assert "fixed modeled COVID-19 exposure" in payload["counterfactual_definition"]
-    assert "not patient-reported severity" in payload["counterfactual_definition"]
     assert "PMID" not in json.dumps(payload["features_raising_risk"])
     rules = " ".join(payload["rules"]).lower()
     assert "not a validated commute model" in rules
-    assert "not a validated causal estimate" in rules
-    assert "contributions to the estimated ndd risk difference" in rules
-    assert "do not present feature contributions as baseline-risk-only" in rules
-    assert "do not claim the listed clinical features alone reconcile" in rules
-    assert "do not include covid-19 severity" in rules
+    assert "predicted risk is model-derived" in rules
+    assert "contributions to the estimated ndd risk" in rules
+    assert "do not present feature contributions as causal effects" in rules
+    assert "do not claim that the listed contributions alone reconcile" in rules
     assert "do not invent pmids" in rules
     assert "do not mention treatment resistance" in rules
     assert "do not give medical advice" in rules
+    assert "covid" not in prompt.lower()
 
     assert "covid_infection_severity" not in features_by_id
+    assert "bmi" not in features_by_id
     assert format_commute_feature_value(features_by_id["age"], 62) == "62 years"
-    assert format_commute_feature_value(features_by_id["bmi"], 29.5) == "29.5 kg/m2"
+    assert (
+        format_commute_feature_value(features_by_id["physical_activity"], 1)
+        == "Not very active"
+    )

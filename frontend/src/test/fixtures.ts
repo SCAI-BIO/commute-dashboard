@@ -309,17 +309,16 @@ export const classificationBlock: OutputBlock = {
   }
 };
 
-export const riskDifferenceBlock: OutputBlock = {
+export const commuteRiskBlock: OutputBlock = {
   type: "classification",
-  id: "risk_difference",
-  label: "Estimated NDD risk difference",
+  id: "risk",
+  label: "Estimated NDD risk",
   value: {
-    label: "Increased risk",
-    score: 0.12,
-    risk_with_covid: 0.32,
-    risk_without_covid: 0.2,
-    risk_difference: 0.12,
-    direction: "increased"
+    label: "Lower risk",
+    score: 0.28,
+    risk_probability: 0.28,
+    direction: "lower",
+    threshold: 0.5
   }
 };
 
@@ -336,41 +335,37 @@ export const shapBlock: OutputBlock = {
 export const commuteShapBlock: OutputBlock = {
   type: "shap",
   id: "shap",
-  label: "Risk-difference feature contributions",
+  label: "NDD risk feature contributions",
   value: [
     {
-      feature_id: "bmi",
-      feature_label: "Body mass index",
-      selected_value: 27.5,
-      selected_value_label: "27.5 kg/m2",
-      shap_with_covid: 0.23,
-      shap_without_covid: 0.05,
+      feature_id: "family_history",
+      feature_label: "Family history of dementia or other neurodegenerative disease",
+      selected_value: 1,
+      selected_value_label: "Yes",
       shap_value: 0.18,
       abs_shap_value: 0.18,
       direction: "raises"
     },
     {
-      feature_id: "physical_activity_minutes_per_week",
+      feature_id: "physical_activity",
       feature_label: "Physical activity",
-      selected_value: 150,
-      selected_value_label: "150 minutes/week",
-      shap_with_covid: 0.04,
-      shap_without_covid: 0.11,
+      selected_value: 2,
+      selected_value_label: "Moderate",
       shap_value: -0.07,
       abs_shap_value: 0.07,
       direction: "lowers"
     }
   ],
   metadata: {
-    basis: "risk_difference_contrast",
+    basis: "risk_prediction",
     basis_description:
-      "SHAP contribution to the estimated NDD risk difference for each clinical feature: modeled-exposure SHAP minus not-exposed counterfactual SHAP.",
+      "SHAP contribution to the estimated NDD risk prediction for each patient feature.",
     basis_note:
-      "These clinical entries explain contributions to the estimated NDD risk difference, not baseline risk alone.",
+      "Positive values raise the predicted risk; negative values lower it.",
     sum_note:
-      "The omitted fixed exposure features account for the remainder of the risk difference. The classification block is the authoritative total.",
+      "SHAP values sum to the model output relative to the expected baseline value.",
     chart_note:
-      "Bars show each clinical feature's contribution to the estimated NDD risk difference; the omitted fixed exposure features account for the remainder."
+      "Bars show each patient feature's contribution to the estimated NDD risk prediction."
   }
 };
 

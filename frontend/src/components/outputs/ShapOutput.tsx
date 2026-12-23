@@ -12,10 +12,9 @@ function metadataText(block: OutputBlock, key: string): string | null {
 /**
  * `shap` output: an array of per-feature contribution entries.
  *
- * The COMMUTE route supplies per-feature risk-difference SHAP contrasts and
- * excludes the fixed exposure features. Its metadata describes that basis so
- * the chart is not confused with baseline risk alone or the factual exposed
- * risk. The classification block remains the authoritative risk difference.
+ * The COMMUTE route supplies per-feature contributions to the predicted NDD
+ * risk. Its metadata describes that basis so the chart is not confused with a
+ * risk-difference contrast.
  */
 export function ShapOutput({ block }: { block: OutputBlock }) {
   if (!Array.isArray(block.value)) {

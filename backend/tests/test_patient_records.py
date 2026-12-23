@@ -34,22 +34,20 @@ def _auth() -> tuple[str, str]:
     return ("clinician", "password")
 
 
-def _patient_payload(sex_at_birth: int = 2) -> dict:
+def _patient_payload(sex_at_birth: int = 1) -> dict:
     return {
         "first_name": "Ada",
         "last_name": "Lovelace",
         "clinical_data": {
-            "date_of_birth": "1985-12-10",
+            "date_of_birth": "1965-12-10",
             "had_covid": True,
             "first_covid_date": "2022-03-14",
             "clinical_features": {
                 "sex_at_birth": sex_at_birth,
-                "phq9": 18,
-                "duration_months": 8,
-                "previous_failures": 1,
-                "sleep_severity": 1,
-                "substance_use": 0,
-                "comorbid_anxiety": 1,
+                "family_history": 1,
+                "hypertension": 1,
+                "physical_activity": 2,
+                "education": 2,
             },
             "genetics": {
                 "available": True,
@@ -82,7 +80,7 @@ def test_patient_aggregate_crud_and_config_defaults(client: TestClient) -> None:
     assert created["clinician_id"] == "clinician"
     assert created["clinical_data"]["had_covid"] is True
     assert created["clinical_data"]["first_covid_date"] == "2022-03-14"
-    assert created["clinical_data"]["clinical_features"]["sex_at_birth"] == 2
+    assert created["clinical_data"]["clinical_features"]["sex_at_birth"] == 1
     assert created["clinical_data"]["genetics"] == {
         "available": True,
         "genes": {
@@ -185,10 +183,10 @@ def test_rejects_unknown_and_out_of_range_features(client: TestClient) -> None:
     assert "Unknown clinical values" in unknown_response.json()["detail"]
 
     invalid_payload = _patient_payload()
-    invalid_payload["clinical_data"]["clinical_features"]["previous_failures"] = 10
+    invalid_payload["clinical_data"]["clinical_features"]["physical_activity"] = 10
     invalid_response = client.post("/api/patients", json=invalid_payload, auth=_auth())
     assert invalid_response.status_code == 422
-    assert "between 0 and 5" in invalid_response.json()["detail"]
+    assert "invalid categorical" in invalid_response.json()["detail"]
 
 
 def test_clinical_data_is_immutable(client: TestClient) -> None:

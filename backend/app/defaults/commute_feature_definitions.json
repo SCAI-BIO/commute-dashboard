@@ -1,6 +1,6 @@
 {
   "route_id": "commute-ndd-demo",
-  "description": "Route-scoped, patient-facing feature catalog for the synthetic COMMUTE NDD risk-difference demo. The two COVID-19 exposure columns are internal model assumptions and are intentionally omitted. It is independent of the legacy global feature catalog and model_feature_order.",
+  "description": "Route-scoped, patient-facing feature catalog for the synthetic COMMUTE NDD risk demo. It uses the same canonical patient features needed by the PREDICTOM route and is independent of the legacy global feature catalog and model_feature_order.",
   "features": [
     {
       "id": "age",
@@ -22,205 +22,292 @@
       "category": "demographics",
       "widget": "select",
       "options": [
-        { "label": "Male", "value": 0 },
-        { "label": "Female", "value": 1 },
-        { "label": "Other", "value": 2 }
+        { "label": "Female", "value": 0 },
+        { "label": "Male", "value": 1 }
       ]
     },
     {
-      "id": "diabetes",
-      "label": "Diabetes",
+      "id": "family_history",
+      "label": "Family history of dementia or other neurodegenerative disease",
       "dtype": "categorical",
+      "storage": "clinical_feature",
+      "category": "clinical",
       "default": 0,
-      "category": "comorbidities",
       "widget": "select",
       "options": [
         { "label": "No", "value": 0 },
         { "label": "Yes", "value": 1 }
       ],
       "patient_guidance": {
-        "negative_contribution": "Having no diabetes on your record is associated with a lower estimated NDD risk difference in this demonstration model.",
-        "positive_contribution": "Having diabetes on your record is associated with a higher estimated NDD risk difference in this demonstration model. You may want to discuss diabetes care with your clinician."
+        "positive_contribution": "Cases of dementia or other neurodegenerative disease in the family indicate increased genetic risk. Discuss this with your healthcare provider."
       }
     },
     {
       "id": "hypertension",
-      "label": "Hypertension",
+      "label": "History of hypertension",
       "dtype": "categorical",
-      "default": 0,
+      "storage": "clinical_feature",
       "category": "comorbidities",
+      "default": 0,
       "widget": "select",
       "options": [
         { "label": "No", "value": 0 },
         { "label": "Yes", "value": 1 }
       ],
       "patient_guidance": {
-        "negative_contribution": "Having no hypertension on your record is associated with a lower estimated NDD risk difference in this demonstration model.",
-        "positive_contribution": "Having hypertension on your record is associated with a higher estimated NDD risk difference in this demonstration model. You may want to discuss blood-pressure monitoring with your clinician."
+        "positive_contribution": "Managing blood pressure can help reduce the risk of cognitive decline and dementia. Discuss this with your healthcare provider.",
+        "negative_contribution": "Your blood pressure is currently well-managed, which helps reduce the risk of cognitive decline and dementia."
       }
     },
     {
-      "id": "cardiovascular_disease",
-      "label": "Cardiovascular disease",
+      "id": "obesity",
+      "label": "History of obesity",
       "dtype": "categorical",
-      "default": 0,
+      "storage": "clinical_feature",
       "category": "comorbidities",
+      "default": 0,
       "widget": "select",
       "options": [
         { "label": "No", "value": 0 },
         { "label": "Yes", "value": 1 }
       ],
       "patient_guidance": {
-        "negative_contribution": "Having no cardiovascular disease on your record is associated with a lower estimated NDD risk difference in this demonstration model.",
-        "positive_contribution": "Having cardiovascular disease on your record is associated with a higher estimated NDD risk difference in this demonstration model. You may want to discuss heart health with your clinician."
+        "positive_contribution": "Managing weight through a healthy lifestyle can help reduce this risk. Discuss this with your healthcare provider.",
+        "negative_contribution": "Maintaining a healthy weight helps reduce the risk of cognitive decline and dementia."
       }
     },
     {
-      "id": "chronic_kidney_disease",
-      "label": "Chronic kidney disease",
+      "id": "high_cholesterol",
+      "label": "History of high cholesterol",
       "dtype": "categorical",
-      "default": 0,
+      "storage": "clinical_feature",
       "category": "comorbidities",
+      "default": 0,
       "widget": "select",
       "options": [
         { "label": "No", "value": 0 },
         { "label": "Yes", "value": 1 }
       ],
       "patient_guidance": {
-        "negative_contribution": "Having no chronic kidney disease on your record is associated with a lower estimated NDD risk difference in this demonstration model.",
-        "positive_contribution": "Having chronic kidney disease on your record is associated with a higher estimated NDD risk difference in this demonstration model. You may want to discuss kidney health with your clinician."
+        "positive_contribution": "Managing cholesterol levels can help reduce the risk of cognitive decline and dementia. Discuss this with your healthcare provider.",
+        "negative_contribution": "Maintaining healthy cholesterol levels helps reduce the risk of cognitive decline and dementia."
       }
     },
     {
-      "id": "immunosuppression",
-      "label": "Immunosuppression",
+      "id": "diabetes",
+      "label": "History of diabetes",
       "dtype": "categorical",
-      "default": 0,
+      "storage": "clinical_feature",
       "category": "comorbidities",
+      "default": 0,
       "widget": "select",
       "options": [
         { "label": "No", "value": 0 },
         { "label": "Yes", "value": 1 }
       ],
       "patient_guidance": {
-        "negative_contribution": "Having no immunosuppression on your record is associated with a lower estimated NDD risk difference in this demonstration model.",
-        "positive_contribution": "Having immunosuppression on your record is associated with a higher estimated NDD risk difference in this demonstration model. You may want to discuss immune health with your clinician."
+        "positive_contribution": "Managing diabetes can help reduce the risk of cognitive decline and dementia. Discuss this with your healthcare provider."
       }
     },
     {
-      "id": "bmi",
-      "label": "Body mass index",
-      "dtype": "numeric",
-      "default": 25,
-      "category": "lifestyle",
-      "min": 15,
-      "max": 50,
-      "step": 0.1,
-      "widget": "number",
-      "unit": "kg/m2",
-      "patient_guidance": {
-        "negative_contribution": "Your body mass index is associated with a lower estimated NDD risk difference in this demonstration model.",
-        "positive_contribution": "Your body mass index is associated with a higher estimated NDD risk difference in this demonstration model. You may want to discuss weight and activity goals with your clinician."
-      }
-    },
-    {
-      "id": "physical_activity_minutes_per_week",
-      "label": "Physical activity (minutes/week)",
-      "dtype": "numeric",
-      "default": 150,
-      "category": "lifestyle",
-      "min": 0,
-      "max": 600,
-      "step": 10,
-      "widget": "number",
-      "unit": "minutes/week",
-      "patient_guidance": {
-        "negative_contribution": "Your recorded physical activity is associated with a lower estimated NDD risk difference in this demonstration model.",
-        "positive_contribution": "Your recorded physical activity is associated with a higher estimated NDD risk difference in this demonstration model. You may want to discuss an activity plan that fits your routine with your clinician."
-      }
-    },
-    {
-      "id": "smoking_status",
-      "label": "Smoking status",
+      "id": "head_injury",
+      "label": "History of head injury with loss of consciousness",
       "dtype": "categorical",
+      "storage": "clinical_feature",
+      "category": "comorbidities",
       "default": 0,
-      "category": "lifestyle",
       "widget": "select",
       "options": [
-        { "label": "Never", "value": 0 },
-        { "label": "Former", "value": 1 },
-        { "label": "Current", "value": 2 }
+        { "label": "No", "value": 0 },
+        { "label": "Yes", "value": 1 }
       ],
       "patient_guidance": {
-        "negative_contribution": "Your smoking history is associated with a lower estimated NDD risk difference in this demonstration model.",
-        "positive_contribution": "Your smoking history is associated with a higher estimated NDD risk difference in this demonstration model. You may want to discuss tobacco exposure and cessation support with your clinician."
+        "positive_contribution": "Your healthcare provider should be informed about your history of head injury to properly assess and manage any potential risks."
       }
     },
     {
-      "id": "alcohol_units_per_week",
-      "label": "Alcohol consumption (units/week)",
-      "dtype": "numeric",
-      "default": 0,
-      "category": "lifestyle",
-      "min": 0,
-      "max": 40,
-      "step": 1,
-      "widget": "number",
-      "unit": "units/week",
-      "patient_guidance": {
-        "negative_contribution": "Your recorded alcohol consumption is associated with a lower estimated NDD risk difference in this demonstration model.",
-        "positive_contribution": "Your recorded alcohol consumption is associated with a higher estimated NDD risk difference in this demonstration model. You may want to discuss alcohol limits with your clinician."
-      }
-    },
-    {
-      "id": "diet_quality",
-      "label": "Diet quality",
+      "id": "depression",
+      "label": "History of depression",
       "dtype": "categorical",
+      "storage": "clinical_feature",
+      "category": "comorbidities",
+      "default": 0,
+      "widget": "select",
+      "options": [
+        { "label": "No", "value": 0 },
+        { "label": "Yes", "value": 1 }
+      ],
+      "patient_guidance": {
+        "positive_contribution": "Your healthcare provider should be informed about your history of depression to properly assess and manage any potential risks."
+      }
+    },
+    {
+      "id": "hearing_impairment",
+      "label": "History of hearing impairment",
+      "dtype": "categorical",
+      "storage": "clinical_feature",
+      "category": "comorbidities",
+      "default": 0,
+      "widget": "select",
+      "options": [
+        { "label": "No", "value": 0 },
+        { "label": "Yes", "value": 1 }
+      ],
+      "patient_guidance": {
+        "positive_contribution": "Your healthcare provider should be informed about your history of hearing impairment to properly assess and manage any potential risks."
+      }
+    },
+    {
+      "id": "hearing_aid",
+      "label": "Use of hearing aid",
+      "dtype": "categorical",
+      "storage": "clinical_feature",
+      "category": "comorbidities",
+      "default": 0,
+      "widget": "select",
+      "options": [
+        { "label": "No", "value": 0 },
+        { "label": "Yes", "value": 1 }
+      ],
+      "patient_guidance": {
+        "positive_contribution": "Using a hearing aid can help manage hearing impairment and reduce associated risks. Discuss this with your healthcare provider.",
+        "negative_contribution": "Using a hearing aid can help manage hearing impairment and reduce associated risks."
+      }
+    },
+    {
+      "id": "smoking",
+      "label": "Ever smoked",
+      "dtype": "categorical",
+      "storage": "clinical_feature",
+      "category": "lifestyle",
+      "default": 0,
+      "widget": "select",
+      "options": [
+        { "label": "No", "value": 0 },
+        { "label": "Yes", "value": 1 }
+      ],
+      "patient_guidance": {
+        "positive_contribution": "Smoking is a significant risk factor for various health conditions. Quitting smoking can greatly improve your overall health and reduce associated risks.",
+        "negative_contribution": "Smoking is a significant risk factor for various health conditions."
+      }
+    },
+    {
+      "id": "alcohol",
+      "label": "Regular consumption of alcohol",
+      "dtype": "categorical",
+      "storage": "clinical_feature",
+      "category": "lifestyle",
+      "default": 0,
+      "widget": "select",
+      "options": [
+        { "label": "No", "value": 0 },
+        { "label": "Yes", "value": 1 }
+      ],
+      "patient_guidance": {
+        "positive_contribution": "Regular consumption of alcohol can have various health impacts. Reducing or avoiding alcohol can improve your overall health and reduce associated risks.",
+        "negative_contribution": "Regular consumption of alcohol can have various health impacts. Reducing or avoiding alcohol can improve your overall health and reduce associated risks."
+      }
+
+    },
+    {
+      "id": "living_alone",
+      "label": "Living alone",
+      "dtype": "categorical",
+      "storage": "clinical_feature",
+      "category": "lifestyle",
+      "default": 0,
+      "widget": "select",
+      "options": [
+        { "label": "No", "value": 0 },
+        { "label": "Yes", "value": 1 }
+      ],
+      "patient_guidance": {
+        "positive_contribution": "Living alone can impact your social and mental well-being. Ensuring regular social interactions and support can help mitigate associated risks. Discuss this with your health provider.",
+        "negative_contribution": "Living alone can impact your social and mental well-being. Ensuring regular social interactions and support can help mitigate associated risks."
+      }
+    },
+    {
+      "id": "social_interaction",
+      "label": "Social interaction",
+      "dtype": "categorical",
+      "storage": "clinical_feature",
+      "category": "lifestyle",
+      "default": 0,
+      "widget": "select",
+      "options": [
+        { "label": "No", "value": 0 },
+        { "label": "Yes", "value": 1 }
+      ],
+      "patient_guidance": {
+        "positive_contribution": "Engaging in social interactions can support your mental and emotional well-being. Maintaining regular social connections is beneficial for overall health.",
+        "negative_contribution": "Engaging in social interactions can support your mental and emotional well-being. Maintaining regular social connections is beneficial for overall health."
+      }
+    },
+    {
+      "id": "physical_activity",
+      "label": "Physical activity",
+      "dtype": "categorical",
+      "storage": "clinical_feature",
+      "category": "lifestyle",
+      "default": 0,
+      "widget": "select",
+      "options": [
+        { "label": "Not active at all", "value": 0 },
+          { "label": "Not very active", "value": 1 },
+          { "label": "Pretty active", "value": 2 },
+          { "label": "Very active", "value": 3 }
+      ],
+      "patient_guidance": {
+        "positive_contribution": "Engaging in regular physical activity supports overall health and well-being.",
+        "negative_contribution": "Engaging in regular physical activity supports overall health and well-being."
+      }
+    },
+    {
+      "id": "loneliness",
+      "label": "Loneliness",
+      "dtype": "categorical",
+      "storage": "clinical_feature",
+      "category": "lifestyle",
+      "default": 0,
+      "widget": "select",
+      "options": [
+        { "label": "No", "value": 0 },
+        { "label": "Yes", "value": 1 }
+      ],
+      "patient_guidance": {
+        "positive_contribution": "Maintaining social connections can help reduce feelings of loneliness and support mental well-being.",
+        "negative_contribution": "Maintaining social connections can help reduce feelings of loneliness and support mental well-being."
+      }
+    },
+    {
+      "id": "vision_loss",
+      "label": "History of vision loss",
+      "dtype": "categorical",
+      "storage": "clinical_feature",
+      "category": "comorbidities",
+      "default": 0,
+      "widget": "select",
+      "options": [
+        { "label": "No", "value": 0 },
+        { "label": "Yes", "value": 1 }
+      ],
+      "patient_guidance": {
+        "positive_contribution": "Vision loss can impact the assessed risk for certain conditions. Discuss this with your healthcare provider."
+      }
+    },
+    {
+      "id": "education",
+      "label": "Education level",
+      "dtype": "categorical",
+      "storage": "clinical_feature",
+      "category": "demographics",
       "default": 1,
-      "category": "lifestyle",
       "widget": "select",
       "options": [
-        { "label": "Poor", "value": 0 },
-        { "label": "Average", "value": 1 },
-        { "label": "Good", "value": 2 }
-      ],
-      "patient_guidance": {
-        "negative_contribution": "Your recorded diet quality is associated with a lower estimated NDD risk difference in this demonstration model.",
-        "positive_contribution": "Your recorded diet quality is associated with a higher estimated NDD risk difference in this demonstration model. You may want to discuss balanced nutrition goals with your clinician."
-      }
-    },
-    {
-      "id": "cognitive_activity",
-      "label": "Cognitive activity",
-      "dtype": "categorical",
-      "default": 1,
-      "category": "lifestyle",
-      "widget": "select",
-      "options": [
-        { "label": "Low", "value": 0 },
-        { "label": "Moderate", "value": 1 },
-        { "label": "High", "value": 2 }
-      ],
-      "patient_guidance": {
-        "negative_contribution": "Your recorded cognitive activity is associated with a lower estimated NDD risk difference in this demonstration model.",
-        "positive_contribution": "Your recorded cognitive activity is associated with a higher estimated NDD risk difference in this demonstration model. You may want to discuss mentally stimulating activities you enjoy with your clinician."
-      }
-    },
-    {
-      "id": "sleep_hours",
-      "label": "Sleep duration",
-      "dtype": "numeric",
-      "default": 7,
-      "category": "lifestyle",
-      "min": 3,
-      "max": 12,
-      "step": 0.1,
-      "widget": "number",
-      "unit": "hours",
-      "patient_guidance": {
-        "negative_contribution": "Your recorded sleep duration is associated with a lower estimated NDD risk difference in this demonstration model.",
-        "positive_contribution": "Your recorded sleep duration is associated with a higher estimated NDD risk difference in this demonstration model. You may want to discuss sleep habits with your clinician."
-      }
+        { "label": "<= 6 years", "value": 1 },
+        { "label": "7-12 years", "value": 2 },
+        { "label": "> 12 years", "value": 3 }
+      ]
     }
   ]
 }

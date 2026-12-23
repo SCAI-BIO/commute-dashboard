@@ -2,8 +2,8 @@
   "routes": [
     {
       "id": "commute-ndd-demo",
-      "label": "NDD risk difference (demo)",
-      "description": "Synthetic in-process demonstration of an estimated NDD risk difference under a fixed, modeled COVID-19 exposure assumption. The exposure is not patient-reported severity. Model-derived; not a validated COMMUTE model or a causal estimate.",
+      "label": "NDD risk (demo)",
+      "description": "Synthetic in-process demonstration of estimated NDD risk using the canonical patient feature set shared with PREDICTOM. Model-derived; not a validated COMMUTE model or a causal estimate.",
       "enabled": true,
       "discoverable": true,
       "default": true,
@@ -22,6 +22,56 @@
         "predict": "30/minute",
         "explain": "10/minute; 100/day"
       }
+    },
+    {
+      "id": "predictom",
+      "label": "PREDICTOM risk model",
+      "description": "PREDICTOM survival model with surrogate SHAP and normative reference comparisons.",
+      "enabled": true,
+      "discoverable": true,
+      "default": false,
+      "views": ["medical"],
+      "provider": "predictom",
+      "config": {
+        "feature_set": "predictom",
+        "model_dir": "predictom",
+        "model_env_dir": "predictom",
+        "components": {
+          "model": "model.joblib",
+          "scaler": "scaler.joblib",
+          "shap_surrogate": "shap_surrogate.joblib",
+          "absolute_risk_thresholds": "absolute_risk_thresholds.csv",
+          "age_norm_cif": "age_norm_cif.csv",
+          "cif_percentiles_by_age": "cif_percentiles_by_age.csv"
+        },
+        "horizon_years": 10,
+        "risk_event": "event_1"
+      },
+      "patient_inputs": {
+        "AGE": { "kind": "derived", "from": "date_of_birth", "transform": "age" },
+        "SEX": { "kind": "patient_feature", "id": "sex_at_birth" },
+        "FHSQX_Dementia": { "kind": "patient_feature", "id": "family_history" },
+        "PREDMED3_HIGHBP": { "kind": "patient_feature", "id": "hypertension" },
+        "PREDMED3_OBESITY": { "kind": "patient_feature", "id": "obesity" },
+        "PREDMED3_HIGHCHOL": { "kind": "patient_feature", "id": "high_cholesterol" },
+        "PREDMED3_DIAB": { "kind": "patient_feature", "id": "diabetes" },
+        "PREDMED7": { "kind": "patient_feature", "id": "head_injury" },
+        "depression": { "kind": "patient_feature", "id": "depression" },
+        "LIFESTYLE1": { "kind": "patient_feature", "id": "smoking" },
+        "LIFESTYLE2": { "kind": "patient_feature", "id": "alcohol" },
+        "RUD": { "kind": "patient_feature", "id": "living_alone" },
+        "LIFESTYLE12": { "kind": "patient_feature", "id": "social_interaction" },
+        "LIFESTYLE4": { "kind": "patient_feature", "id": "physical_activity" },
+        "PREDMED5": { "kind": "patient_feature", "id": "hearing_impairment" },
+        "PREDMED6": { "kind": "patient_feature", "id": "hearing_aid" },
+        "BAP": { "kind": "patient_feature", "id": "loneliness" },
+        "vision_loss": { "kind": "patient_feature", "id": "vision_loss" },
+        "EDUCATION": { "kind": "patient_feature", "id": "education" }
+      },
+      "patient_input_defaults": true,
+      "rate_limits": {
+        "predict": "30/minute"
     }
+  }
   ]
 }

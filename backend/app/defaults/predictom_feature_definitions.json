@@ -1,0 +1,237 @@
+{
+    "route_id": "commute-fraunhofer",
+    "description": "Route-scoped feature definitions for COMMUTE Fraunhofer survival models.",
+    "features": [
+        {
+            "id": "AGE",
+            "label": "How old are you?",
+            "dtype": "numeric",
+            "default": 60,
+            "min": 50,
+            "max": 85,
+            "step": 1,
+            "required": true,
+            "widget": "number",
+            "unit": "years"
+        },
+        {
+            "id": "SEX",
+            "label": "What was your sex at birth?",
+            "dtype": "categorical",
+            "default": 0,
+            "required": true,
+            "widget": "select",
+            "options": [
+                { "label": "Female", "value": 0 },
+                { "label": "Male", "value": 1 }
+            ]
+        },
+        {
+            "id": "FHSQX_Dementia",
+            "label": "Does anyone in your family (siblings or parents) have a history of dementia?",
+            "dtype": "categorical",
+            "default": 0,
+            "required": true,
+            "widget": "select",
+            "options": [
+                { "label": "No", "value": 0 },
+                { "label": "Yes", "value": 1 }
+            ]
+        },
+        {
+            "id": "PREDMED3_HIGHBP",
+            "label": "Do you have high blood pressure?",
+            "dtype": "categorical",
+            "default": 0,
+            "required": true,
+            "widget": "select",
+            "options": [
+                { "label": "No", "value": 0 },
+                { "label": "Yes", "value": 1 }
+            ]
+        },
+        {
+            "id": "PREDMED3_OBESITY",
+            "label": "Do you have obesity (highly overweight)?",
+            "dtype": "categorical",
+            "default": 0,
+            "required": true,
+            "widget": "select",
+            "options": [
+                { "label": "No", "value": 0 },
+                { "label": "Yes", "value": 1 }
+            ]
+        },
+        {
+            "id": "PREDMED3_HIGHCHOL",
+            "label": "Do you have high cholesterol?",
+            "dtype": "categorical",
+            "default": 0,
+            "required": true,
+            "widget": "select",
+            "options": [
+                { "label": "No", "value": 0 },
+                { "label": "Yes", "value": 1 }
+            ]
+        },
+        {
+            "id": "PREDMED3_DIAB",
+            "label": "Do you have diabetes?",
+            "dtype": "categorical",
+            "default": 0,
+            "required": true,
+            "widget": "select",
+            "options": [
+                { "label": "No", "value": 0 },
+                { "label": "Yes", "value": 1 }
+            ]
+        },
+        {
+            "id": "depression",
+            "label": "Have you ever been diagnosed with depression?",
+            "dtype": "categorical",
+            "default": 0,
+            "required": true,
+            "widget": "select",
+            "options": [
+                { "label": "No", "value": 0 },
+                { "label": "Yes", "value": 1 }
+            ]
+        },
+        {
+            "id": "PREDMED7",
+            "label": "Have you ever suffered a head injury with loss of consciousness?",
+            "dtype": "categorical",
+            "default": 0,
+            "required": true,
+            "widget": "select",
+            "options": [
+                { "label": "No", "value": 0 },
+                { "label": "Yes", "value": 1 }
+            ]
+        },
+        {
+            "id": "LIFESTYLE1",
+            "label": "Have you ever smoked?",
+            "dtype": "categorical",
+            "default": 0,
+            "required": true,
+            "widget": "select",
+            "options": [
+                { "label": "No", "value": 0 },
+                { "label": "Yes", "value": 1 }
+            ]
+        },
+        {
+            "id": "LIFESTYLE2",
+            "label": "Do you consume alcohol more than three times a week?",
+            "dtype": "categorical",
+            "default": 0,
+            "required": true,
+            "widget": "select",
+            "options": [
+                { "label": "No", "value": 0 },
+                { "label": "Yes", "value": 1 }
+            ]
+        },
+        {
+            "id": "RUD",
+            "label": "Do you live alone?",
+            "dtype": "categorical",
+            "default": 0,
+            "required": true,
+            "widget": "select",
+            "options": [
+                { "label": "No", "value": 0 },
+                { "label": "Yes", "value": 1 }
+            ]
+        },
+        {
+            "id": "LIFESTYLE12",
+            "label": "Do you meet friends or family at least once per week, or do you engage in social activities regularly?",
+            "dtype": "categorical",
+            "default": 0,
+            "required": true,
+            "widget": "select",
+            "options": [
+                { "label": "No", "value": 0 },
+                { "label": "Yes", "value": 1 }
+            ]
+        },
+        {
+            "id": "LIFESTYLE4",
+            "label": "How would you describe your level of physical activity?",
+            "dtype": "categorical",
+            "default": 0,
+            "required": true,
+            "widget": "select",
+            "options": [
+                { "label": "Not active at all", "value": 0 },
+                { "label": "Not very active", "value": 1 },
+                { "label": "Pretty active", "value": 2 },
+                { "label": "Very active", "value": 3 }
+            ]
+        },
+        {
+            "id": "PREDMED5",
+            "label": "Do you suffer from hearing impairment?",
+            "dtype": "categorical",
+            "default": 0,
+            "required": true,
+            "widget": "select",
+            "options": [
+                { "label": "No", "value": 0 },
+                { "label": "Yes", "value": 1 }
+            ]
+        },
+        {
+            "id": "PREDMED6",
+            "label": "Do you use hearing aids?",
+            "dtype": "categorical",
+            "default": 0,
+            "required": true,
+            "widget": "select",
+            "options": [
+                { "label": "No", "value": 0 },
+                { "label": "Yes", "value": 1 }
+            ]
+        },
+        {
+            "id": "BAP",
+            "label": "Do you often feel lonely?",
+            "dtype": "categorical",
+            "default": 0,
+            "required": true,
+            "widget": "select",
+            "options": [
+                { "label": "No", "value": 0 },
+                { "label": "Yes", "value": 1 }
+            ]
+        },
+        {
+            "id": "vision_loss",
+            "label": "Do you suffer from vision loss?",
+            "dtype": "categorical",
+            "default": 0,
+            "required": true,
+            "widget": "select",
+            "options": [
+                { "label": "No", "value": 0 },
+                { "label": "Yes", "value": 1 }
+            ]
+        },
+        {
+            "id": "EDUCATION",
+            "label": "How many years of education have you completed?",
+            "dtype": "categorical",
+            "default": 1,
+            "required": true,
+            "widget": "select",
+            "options": [
+                { "label": "<= 6 years", "value": 1 },
+                { "label": "7-12 years", "value": 2 },
+                { "label": "> 12 years", "value": 3 }
+            ]
+        }
+    ]
+}

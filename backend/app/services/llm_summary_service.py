@@ -18,25 +18,20 @@ def fetch_llm_summary(prompt: str, *, system_prompt: str | None = None) -> str:
 
 
 # ---------------------------------------------------------------------------
-# COMMUTE NDD risk-difference demo prompt
+# COMMUTE NDD risk demo prompt
 # ---------------------------------------------------------------------------
 
 COMMUTE_LLM_SYSTEM_PROMPT = (
-    "You explain a synthetic NDD risk-difference demonstration model. "
+    "You explain a synthetic NDD risk demonstration model. "
     "Use only the supplied JSON payload. This is a demo, not a validated model, "
-    "and the risk difference is model-based rather than a causal estimate. "
-    "Do not mention treatment resistance, depression, antidepressants, or "
+    "and the predicted risk is model-derived rather than a clinical or causal "
+    "estimate. Do not mention treatment resistance, antidepressants, or "
     "treatment plans, and do not invent PMIDs, papers, evidence, or clinical "
     "claims. Do not give medical advice."
 )
 
 COMMUTE_FEATURE_UNITS = {
     "age": "years",
-    "months_since_covid": "months",
-    "bmi": "kg/m2",
-    "physical_activity_minutes_per_week": "minutes/week",
-    "alcohol_units_per_week": "units/week",
-    "sleep_hours": "hours",
 }
 
 MAX_COMMUTE_INFLUENTIAL_FEATURES = 5
@@ -98,7 +93,7 @@ def _commute_influential_features(
                 if feature is not None
                 else values.get(feature_id)
             ),
-            "risk_difference_contribution": round(contribution, 6),
+            "risk_contribution": round(contribution, 6),
         }
         if contribution > 0 and len(raising) < MAX_COMMUTE_INFLUENTIAL_FEATURES:
             bucket = raising
@@ -114,68 +109,51 @@ def build_commute_ndd_llm_prompt(
     *,
     values: dict[str, Any],
     features: list[Any],
-    risk_with_covid: float,
-    risk_without_covid: float,
-    risk_difference: float,
+    risk_probability: float,
     label: str,
     shap_entries: list[dict[str, Any]],
     is_anomaly: bool,
 ) -> str:
-    """Build a grounded prompt for the COMMUTE NDD risk-difference demo."""
+    """Build a grounded prompt for the COMMUTE NDD risk demo."""
 
     influential = _commute_influential_features(values, features, shap_entries)
     prompt_payload = {
         "task": (
-            "Explain, in plain language, the model-derived NDD risk difference "
-            "for this synthetic demo using only the supplied values, "
-            "risk-difference feature contributions, and risk-difference "
-            "definition."
+            "Explain, in plain language, the model-derived NDD risk for this "
+            "synthetic demo using only the supplied values, feature "
+            "contributions, and risk definition."
         ),
         "demo_model": True,
         "validated_model": False,
-        "risk_difference_definition": (
-            "risk_with_covid minus risk_without_covid from the same fitted model"
+        "risk_definition": (
+            "Model-predicted probability of the synthetic NDD outcome from the "
+            "demo RandomForestClassifier."
         ),
-        "counterfactual_definition": (
-            "The same fitted model with a fixed modeled COVID-19 exposure "
-            "(covid_infection_severity=3, months_since_covid=12) compared with "
-            "the same profile with both exposure features set to 0. The "
-            "exposure is a demo assumption, not patient-reported severity."
-        ),
-        "risk_with_covid": round(float(risk_with_covid), 4),
-        "risk_without_covid": round(float(risk_without_covid), 4),
-        "risk_difference": round(float(risk_difference), 6),
+        "risk_probability": round(float(risk_probability), 4),
         "risk_label": label,
         "anomaly_flag": bool(is_anomaly),
         "feature_contributions_basis": (
-            "risk-difference contrast: modeled-exposure SHAP minus "
-            "not-exposed counterfactual SHAP for each clinical feature; "
-            "positive values raise the estimated risk difference and "
-            "negative values lower it"
+            "SHAP contributions to the estimated NDD risk for each clinical "
+            "feature; positive values raise the estimated risk and negative "
+            "values lower it"
         ),
         "feature_contributions_note": (
-            "Feature contributions explain the estimated NDD risk difference, "
-            "not baseline risk alone. The omitted fixed exposure features "
-            "account for the remainder of the risk difference: COVID-19 "
-            "severity and months since COVID are fixed modeling assumptions, "
-            "not patient-settable inputs. The classification block is the "
-            "authoritative total."
+            "Feature contributions explain the deviation of this prediction "
+            "from the model's background expected risk. The classification "
+            "block is the authoritative total."
         ),
         "features_raising_risk": influential["raising"],
         "features_lowering_risk": influential["lowering"],
         "rules": [
             "Use plain language and keep the explanation to 2-4 short sentences.",
             "Only mention features and values supplied in this payload.",
-            "Use features_raising_risk and features_lowering_risk to explain contributions to the estimated NDD risk difference.",
-            "Do not present feature contributions as baseline-risk-only contributions.",
-            "Do not claim the listed clinical features alone reconcile the total risk difference; the omitted fixed exposure features account for the remainder, and the classification block is the authoritative total.",
-            "Do not include COVID-19 severity or months since COVID in the feature contributions; they are fixed modeling assumptions and are not patient-settable inputs.",
-            "The COVID-19 exposure is a fixed modeling assumption for this demo, not patient-reported severity.",
+            "Use features_raising_risk and features_lowering_risk to explain contributions to the estimated NDD risk.",
+            "Do not present feature contributions as causal effects.",
+            "Do not claim that the listed contributions alone reconcile the total risk; the classification block is the authoritative total.",
             "State that this is a synthetic demonstration model, not a validated COMMUTE model.",
-            "State that the risk difference is model-based, not a validated causal estimate.",
-            "Do not mention treatment resistance, depression, antidepressants, or treatment plans.",
+            "State that the predicted risk is model-derived and is not a diagnosis or a validated clinical prediction.",
+            "Do not mention treatment resistance, antidepressants, or treatment plans.",
             "Do not invent PMIDs, papers, evidence, clinical guidelines, or clinical claims.",
-            "Do not claim that COVID-19 causes a neurodegenerative disease; describe only what the demo model computes.",
             "Do not give medical advice.",
         ],
     }
@@ -186,9 +164,7 @@ def generate_commute_ndd_summary(
     *,
     values: dict[str, Any],
     features: list[Any],
-    risk_with_covid: float,
-    risk_without_covid: float,
-    risk_difference: float,
+    risk_probability: float,
     label: str,
     shap_entries: list[dict[str, Any]],
     is_anomaly: bool,
@@ -196,9 +172,7 @@ def generate_commute_ndd_summary(
     prompt = build_commute_ndd_llm_prompt(
         values=values,
         features=features,
-        risk_with_covid=risk_with_covid,
-        risk_without_covid=risk_without_covid,
-        risk_difference=risk_difference,
+        risk_probability=risk_probability,
         label=label,
         shap_entries=shap_entries,
         is_anomaly=is_anomaly,

@@ -1,4 +1,4 @@
-"""In-process provider for the COMMUTE NDD risk-difference demo route.
+"""In-process provider for the COMMUTE NDD risk demo route.
 
 This route is a demonstration placeholder. It uses a synthetic in-process
 model, exposes a route-scoped feature catalog, and never reads a treatment
@@ -21,12 +21,10 @@ from pydantic import ValidationError
 
 from ..clients.llm_client import LLMClientError
 from ..defaults.commute_ndd_model import (
-    COVID_FEATURE_IDS,
     DEFAULT_CONTAMINATION,
     DEFAULT_N_ESTIMATORS,
     DEFAULT_N_SAMPLES,
-    MODELED_COVID_EXPOSURE,
-    MODELED_COVID_EXPOSURE_DESCRIPTION,
+    RISK_ELEVATED_AT,
     SHAP_SUM_TOLERANCE,
     CommuteNddModel,
     get_commute_ndd_model,
@@ -48,8 +46,6 @@ logger = logging.getLogger("commute.api")
 
 PROVIDER_ID = "commute_ndd"
 DEFAULT_FEATURE_SET = "commute_ndd"
-RISK_DIFFERENCE_INCREASED_ABOVE = 0.005
-RISK_DIFFERENCE_DECREASED_BELOW = -0.005
 
 _FEATURE_SET_PATHS: dict[str, Path] = {
     "commute_ndd": Path(__file__).resolve().parents[1]
@@ -66,31 +62,23 @@ _ALLOWED_CONFIG_KEYS = {
 }
 
 DISCLAIMER = (
-    "COMMUTE NDD risk-difference demo. This is a synthetic, in-process "
-    "demonstration model, not a validated COMMUTE WP3 model. The risk "
-    "difference is a model-based comparison, not a validated causal estimate, "
-    "and it must not be used for diagnosis, prognosis, or treatment decisions."
-)
-
-COUNTERFACTUAL_DESCRIPTION = (
-    "The same fitted model with a fixed modeled COVID-19 exposure "
-    "(covid_infection_severity=3 and months_since_covid=12) compared with the "
-    "same profile with both exposure features set to 0. The exposure is a demo "
-    "assumption, not patient-reported severity."
+    "COMMUTE NDD risk demo. This is a synthetic, in-process demonstration "
+    "model, not a validated COMMUTE WP3 model. The predicted risk is "
+    "model-derived and must not be used for diagnosis, prognosis, or treatment "
+    "decisions."
 )
 
 PATIENT_INTRODUCTION = (
     "Welcome to your COMMUTE assessment summary. This page explains the "
-    "factors associated with your estimated NDD risk difference in plain "
-    "language, using the health information you have shared."
+    "factors associated with your estimated NDD risk in plain language, using "
+    "the health information you have shared."
 )
 
 PATIENT_RESULT_EXPLANATION = (
-    "This assessment compares two model-based estimates for your profile: one "
-    "with a fixed, modeled COVID-19 exposure and one without it. The difference "
-    "between them is your estimated NDD risk difference. This is a "
-    "demonstration estimate only; it is not a diagnosis, a validated causal "
-    "prediction, or a treatment recommendation."
+    "This assessment estimates your NDD risk from your health profile using a "
+    "demonstration model. The score is a model-derived probability for this "
+    "synthetic demo; it is not a diagnosis, a validated clinical prediction, "
+    "or a treatment recommendation."
 )
 
 EXPLAIN_GLOBAL_DAILY_CAP = int(os.getenv("EXPLAIN_GLOBAL_DAILY_CAP", "5000"))
@@ -258,13 +246,13 @@ class CommuteNddRoute:
                     outputs=[
                         OutputDescriptor(
                             type="classification",
-                            id="risk_difference",
-                            label="Estimated NDD risk difference",
+                            id="risk",
+                            label="Estimated NDD risk",
                         ),
                         OutputDescriptor(
                             type="shap",
                             id="shap",
-                            label="Risk-difference feature contributions",
+                            label="NDD risk feature contributions",
                         ),
                         OutputDescriptor(
                             type="anomaly",
@@ -288,14 +276,11 @@ class CommuteNddRoute:
                         "validated": False,
                         "synthetic": True,
                         "model_family": "in_process_synthetic",
-                        "risk_difference_definition": (
-                            "risk_with_covid - risk_without_covid from the same fitted model"
+                        "risk_definition": (
+                            "Model-predicted probability of the synthetic NDD outcome"
                         ),
-                        "modeled_covid_exposure": {
-                            "description": MODELED_COVID_EXPOSURE_DESCRIPTION,
-                            "values": dict(MODELED_COVID_EXPOSURE),
-                        },
-                        "counterfactual": COUNTERFACTUAL_DESCRIPTION,
+                        "risk_elevated_at": RISK_ELEVATED_AT,
+                        "shap_basis": "risk_prediction",
                         "shap_sum_tolerance": SHAP_SUM_TOLERANCE,
                     },
                 )
@@ -321,97 +306,64 @@ class CommuteNddRoute:
         include_explanation: bool,
     ) -> list[OutputBlock]:
         model = self._get_model()
-        route_profile = {feature.id: values[feature.id] for feature in self._features}
-        profile = model.modeled_covid_profile(route_profile)
-        counterfactual = model.counterfactual_features(profile)
+        profile = {feature.id: values[feature.id] for feature in self._features}
 
-        risk_with_covid = model.predict_proba(profile)
-        risk_without_covid = model.predict_proba(counterfactual)
-        risk_difference = risk_with_covid - risk_without_covid
-        label, direction = self._classify(risk_difference)
-
-        shap_with_covid = model.get_shap_values(profile)
-        shap_without_covid = model.get_shap_values(counterfactual)
-        shap_entries = self._shap_entries(
-            profile,
-            shap_with_covid,
-            shap_without_covid,
-        )
+        risk_probability = model.predict_proba(profile)
+        label, direction = self._classify(risk_probability)
+        shap_values = model.get_shap_values(profile)
+        shap_entries = self._shap_entries(profile, shap_values)
         is_anomaly = model.is_anomaly(profile)
 
         blocks = [
             OutputBlock(
                 type="classification",
-                id="risk_difference",
-                label="Estimated NDD risk difference",
+                id="risk",
+                label="Estimated NDD risk",
                 value={
                     "label": label,
-                    "score": _round(risk_difference),
-                    "risk_with_covid": _round(risk_with_covid),
-                    "risk_without_covid": _round(risk_without_covid),
-                    "risk_difference": _round(risk_difference),
+                    "score": _round(risk_probability),
+                    "risk_probability": _round(risk_probability),
                     "direction": direction,
-                    "counterfactual": {
-                        "description": COUNTERFACTUAL_DESCRIPTION,
-                        "modeled_exposure": dict(MODELED_COVID_EXPOSURE),
-                        "changed_features": {
-                            "covid_infection_severity": 0,
-                            "months_since_covid": 0,
-                        },
-                    },
-                    "thresholds": {
-                        "increased_above": RISK_DIFFERENCE_INCREASED_ABOVE,
-                        "decreased_below": RISK_DIFFERENCE_DECREASED_BELOW,
-                    },
+                    "threshold": RISK_ELEVATED_AT,
                 },
                 metadata={
                     "demo": True,
                     "validated": False,
-                    "counterfactual_description": COUNTERFACTUAL_DESCRIPTION,
-                    "thresholds": {
-                        "increased_above": RISK_DIFFERENCE_INCREASED_ABOVE,
-                        "decreased_below": RISK_DIFFERENCE_DECREASED_BELOW,
-                    },
+                    "risk_definition": (
+                        "Model-predicted probability of the synthetic NDD outcome"
+                    ),
+                    "threshold": RISK_ELEVATED_AT,
                 },
             ),
             OutputBlock(
                 type="shap",
                 id="shap",
-                label="Risk-difference feature contributions",
+                label="NDD risk feature contributions",
                 value=shap_entries,
                 metadata={
-                    "basis": "risk_difference_contrast",
+                    "basis": "risk_prediction",
                     "basis_description": (
-                        "SHAP contribution to the estimated NDD risk difference "
-                        "for each clinical feature: modeled-exposure SHAP minus "
-                        "not-exposed counterfactual SHAP."
+                        "SHAP contribution to the estimated NDD risk for each "
+                        "clinical feature."
                     ),
                     "basis_note": (
-                        "These clinical entries explain contributions to the "
-                        "estimated NDD risk difference, not baseline risk alone."
+                        "Positive values raise the estimated NDD risk; negative "
+                        "values lower it."
                     ),
                     "sum_note": (
-                        "The omitted fixed exposure features account for the "
-                        "remainder of the risk difference. The classification "
-                        "block is the authoritative total; the displayed clinical "
-                        "entries do not reconcile it by themselves."
-                    ),
-                    "excluded_features": list(COVID_FEATURE_IDS),
-                    "excluded_note": (
-                        "covid_infection_severity and months_since_covid are "
-                        "fixed modeling assumptions, not patient-settable inputs, "
-                        "so they are not chart entries."
+                        "Feature contributions explain the deviation of this "
+                        "prediction from the model's background expected risk; "
+                        "the classification block is the authoritative total."
                     ),
                     "chart_note": (
                         "Bars show each clinical feature's contribution to the "
-                        "estimated NDD risk difference; the omitted fixed exposure "
-                        "features account for the remainder."
+                        "estimated NDD risk."
                     ),
                     "direction_note": (
                         "direction=raises means the feature increases the "
-                        "estimated risk difference; direction=lowers means it "
-                        "decreases it."
+                        "estimated NDD risk; direction=lowers means it decreases it."
                     ),
+                    "expected_value": _round(model.expected_value()),
                     "sorted_by": "abs_shap_value",
                 },
             ),
@@ -434,9 +386,7 @@ class CommuteNddRoute:
                 explanation = llm_summary_service.generate_commute_ndd_summary(
                     values=profile,
                     features=self._features,
-                    risk_with_covid=risk_with_covid,
-                    risk_without_covid=risk_without_covid,
-                    risk_difference=risk_difference,
+                    risk_probability=risk_probability,
                     label=label,
                     shap_entries=shap_entries,
                     is_anomaly=is_anomaly,
@@ -454,27 +404,20 @@ class CommuteNddRoute:
 
         return blocks
 
-    def _classify(self, risk_difference: float) -> tuple[str, str]:
-        if risk_difference > RISK_DIFFERENCE_INCREASED_ABOVE:
-            return "Increased risk", "increased"
-        if risk_difference < RISK_DIFFERENCE_DECREASED_BELOW:
-            return "Decreased risk", "decreased"
-        return "No meaningful change", "unchanged"
+    def _classify(self, risk_probability: float) -> tuple[str, str]:
+        if risk_probability >= RISK_ELEVATED_AT:
+            return "Elevated risk", "elevated"
+        return "Lower risk", "lower"
 
     def _shap_entries(
         self,
         profile: dict[str, Any],
-        shap_with_covid: Any,
-        shap_without_covid: Any,
+        shap_values: Any,
     ) -> list[dict[str, Any]]:
         entries: list[dict[str, Any]] = []
         for index, feature_id in enumerate(self._get_model().feature_cols):
-            if feature_id in COVID_FEATURE_IDS:
-                continue
             feature = self._feature_by_id[feature_id]
-            with_covid = float(shap_with_covid[index])
-            without_covid = float(shap_without_covid[index])
-            difference = with_covid - without_covid
+            contribution = float(shap_values[index])
             entries.append(
                 {
                     "feature_id": feature_id,
@@ -484,12 +427,10 @@ class CommuteNddRoute:
                     "selected_value_label": llm_summary_service.format_commute_feature_value(
                         feature, profile[feature_id]
                     ),
-                    "shap_with_covid": _round(with_covid),
-                    "shap_without_covid": _round(without_covid),
-                    "shap_value": _round(difference),
-                    "abs_shap_value": _round(abs(difference)),
+                    "shap_value": _round(contribution),
+                    "abs_shap_value": _round(abs(contribution)),
                     "direction": (
-                        "raises" if difference > 0 else "lowers" if difference < 0 else "neutral"
+                        "raises" if contribution > 0 else "lowers" if contribution < 0 else "neutral"
                     ),
                 }
             )

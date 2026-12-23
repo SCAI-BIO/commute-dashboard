@@ -60,8 +60,10 @@ def get_default_provider_registry() -> ProviderRegistry:
         registry = ProviderRegistry()
         # Imported lazily so importing the core does not drag in model formats.
         from .commute_ndd_provider import CommuteNddProvider
+        from .predictom_provider import PredictomProvider
 
         registry.register(CommuteNddProvider())
+        registry.register(PredictomProvider())
         _default_registry = registry
     return _default_registry
 

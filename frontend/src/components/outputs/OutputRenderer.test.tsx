@@ -6,6 +6,7 @@ import {
   anomalyBlock,
   cifBlock,
   classificationBlock,
+  commuteRiskBlock,
   commuteShapBlock,
   counterfactualCifBlock,
   embeddingBlock,
@@ -14,7 +15,6 @@ import {
   iteScalarBlock,
   jsonBlock,
   regressionBlock,
-  riskDifferenceBlock,
   scoreBlock,
   shapBlock,
   tableBlock
@@ -35,15 +35,13 @@ describe("output renderers", () => {
     expect(screen.getByText("95%")).toBeInTheDocument();
   });
 
-  it("renders a risk difference against the not-exposed baseline without a risk gauge", () => {
-    renderBlock(riskDifferenceBlock);
-    expect(screen.getByText("Estimated NDD risk difference")).toBeInTheDocument();
-    expect(screen.getByText("+12.0 pp")).toBeInTheDocument();
-    expect(screen.getByText("Not exposed (baseline)")).toBeInTheDocument();
-    expect(screen.getByText("20.0%")).toBeInTheDocument();
-    expect(screen.getByText("With modeled COVID-19 exposure")).toBeInTheDocument();
-    expect(screen.getByText("32.0%")).toBeInTheDocument();
-    expect(screen.getByText("Increased risk")).toBeInTheDocument();
+  it("renders the demo NDD risk classification with a risk gauge", () => {
+    renderBlock(commuteRiskBlock);
+    expect(screen.getByText("Estimated NDD risk")).toBeInTheDocument();
+    expect(screen.getByText("28.0%")).toBeInTheDocument();
+    expect(screen.getByText("Lower risk")).toBeInTheDocument();
+    expect(screen.queryByText(/risk difference/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/COVID-19/i)).not.toBeInTheDocument();
   });
 
   it("renders regression value, unit, and interval", () => {
@@ -67,26 +65,25 @@ describe("output renderers", () => {
     expect(screen.getByText("-0.20")).toBeInTheDocument();
   });
 
-  it("renders risk-difference contributions and excludes exposure features", () => {
+  it("renders NDD risk contributions without legacy exposure contrast fields", () => {
     renderBlock(commuteShapBlock);
 
     expect(
-      screen.getByText("Risk-difference feature contributions")
+      screen.getByText("NDD risk feature contributions")
     ).toBeInTheDocument();
-    expect(screen.getByText(/not baseline risk alone/i)).toBeInTheDocument();
     expect(
-      screen.getByText(/bars show each clinical feature's contribution/i)
+      screen.getByText(/positive values raise the predicted risk/i)
     ).toBeInTheDocument();
-    expect(screen.getByText("Body mass index")).toBeInTheDocument();
+    expect(
+      screen.getByText(/bars show each patient feature's contribution/i)
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Family history of dementia or other neurodegenerative disease")
+    ).toBeInTheDocument();
     expect(screen.getByText("Physical activity")).toBeInTheDocument();
     expect(screen.getByText("+0.18")).toBeInTheDocument();
     expect(screen.getByText("-0.07")).toBeInTheDocument();
-    expect(
-      screen.queryByText("Modeled COVID-19 exposure severity")
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByText("Modeled months since COVID-19 exposure")
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/COVID-19/i)).not.toBeInTheDocument();
     expect(screen.queryByText("Counterfactual contrast")).not.toBeInTheDocument();
   });
 
